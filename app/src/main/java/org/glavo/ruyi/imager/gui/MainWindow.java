@@ -1058,16 +1058,16 @@ public final class MainWindow {
             @Nullable ImageEntry currentImage, Consumer<@Nullable ImageEntry> onSelection) {
         TextField searchField = selectionSearchField();
         searchField.promptTextProperty().bind(Messages.binding("gui.catalog.search"));
-        var boardFilter = catalogFilter("image-board-filter", "gui.image.hardware", "gui.image.allHardware",
-                MainWindow::boardDisplayName);
         var supplierFilter = catalogFilter("image-supplier-filter", "gui.image.supplier", "gui.image.allSuppliers",
                 ManufacturerNames::displayName);
+        var boardFilter = catalogFilter("image-board-filter", "gui.image.hardware", "gui.image.allHardware",
+                MainWindow::boardDisplayName);
         var variantFilter = catalogFilter("image-variant-filter", "gui.image.variant",
                 "gui.image.allVariants", Function.identity());
         CheckBox flashableOnly = new CheckBox();
         flashableOnly.getStyleClass().add("catalog-flashable-filter");
         flashableOnly.textProperty().bind(Messages.binding("gui.image.flashableOnly"));
-        FlowPane filters = new FlowPane(8, 6, boardFilter, variantFilter, supplierFilter, flashableOnly);
+        FlowPane filters = new FlowPane(8, 6, supplierFilter, boardFilter, variantFilter, flashableOnly);
         filters.setAlignment(Pos.CENTER_LEFT);
         filters.setMinWidth(0);
         HBox.setHgrow(filters, Priority.ALWAYS);
