@@ -1327,14 +1327,27 @@ public final class MainWindowJavaFxSmokeTest {
                 assertFalse(choice.isSelected());
                 choice.fire();
                 assertFalse(review.isDisabled());
+                var actionBounds = review.localToScene(review.getLayoutBounds());
                 review.fire();
+                window.root().applyCss();
+                window.root().layout();
                 assertTrue(((Node) windowField(window, "reviewPage")).isVisible());
                 assertNotNull(window.root().lookup(".confirmation-warning"));
+                var flashBounds = flash.localToScene(flash.getLayoutBounds());
+                assertEquals(actionBounds.getMaxY(), flashBounds.getMaxY(), 1);
+                assertEquals(actionBounds.getMaxX(), flashBounds.getMaxX(), 1);
+                assertTrue(flash.isDisabled());
+                var checked = (CheckBox) windowField(window, "targetConfirmed");
+                checked.fire();
                 assertFalse(flash.isDisabled());
                 var steps = (List<?>) windowField(window, "stepButtons");
                 ((Button) steps.get(1)).fire();
                 assertSame(choice, window.root().lookup(".target-choice"));
                 assertTrue(choice.isSelected());
+                review.fire();
+                assertFalse(checked.isSelected());
+                assertTrue(flash.isDisabled());
+                ((Button) steps.get(1)).fire();
                 devices.invoke(window, List.of(blockDevice("a", directory.resolve("a.raw")),
                         blockDevice("b", directory.resolve("b.raw"))));
                 ((RadioButton) surface.lookup(".target-choice")).fire();

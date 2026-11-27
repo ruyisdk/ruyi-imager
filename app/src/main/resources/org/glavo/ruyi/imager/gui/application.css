@@ -145,7 +145,7 @@
     -fx-text-fill: #364152;
 }
 
-.device-scroll, .device-scroll > .viewport {
+.wizard-page-scroll, .wizard-page-scroll > .viewport {
     -fx-background-color: transparent;
     -fx-padding: 0;
 }
@@ -704,9 +704,15 @@
     -fx-max-width: 560px;
 }
 
-.confirmation-content {
-    -fx-min-width: 460px;
-    -fx-max-width: 640px;
+.review-section-title {
+    -fx-font-size: 12px;
+    -fx-text-fill: #586779;
+}
+
+.review-identity {
+    -fx-font-size: 15px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #18212b;
 }
 
 .settings-content {
@@ -815,12 +821,13 @@
     -fx-min-width: 420px;
 }
 
-.confirmation-summary {
-    -fx-background-color: -ruyi-background;
-    -fx-background-radius: 8;
-    -fx-border-color: #e5e7eb;
-    -fx-border-radius: 8;
-    -fx-padding: 12 14;
+.review-destination, .write-review-footer {
+    -fx-border-color: #d9dfe7 transparent transparent transparent;
+    -fx-padding: 12 0 0 0;
+}
+
+.write-review-footer .check-box {
+    -fx-text-fill: #364152;
 }
 
 .confirmation-key {

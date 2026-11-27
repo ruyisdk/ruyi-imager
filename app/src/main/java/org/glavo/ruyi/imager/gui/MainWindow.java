@@ -299,6 +299,9 @@ public final class MainWindow {
     /// Flash action button.
     private final Button flashButton = localizedButton("gui.wizard.start");
 
+    /// Each visit to the review page requires a new acknowledgement of the destination.
+    private final CheckBox targetConfirmed = new CheckBox();
+
     /// Cancel action shown while a flash operation is active.
     private final Button cancelFlashButton = localizedButton("gui.button.cancelFlash");
 
@@ -667,6 +670,8 @@ public final class MainWindow {
         refreshDevices.setOnAction(_ -> chooseStorage());
 
         flashButton.setOnAction(_ -> flash());
+        targetConfirmed.textProperty().bind(Messages.binding("gui.wizard.targetChecked"));
+        targetConfirmed.setOnAction(_ -> refreshState());
         cancelFlashButton.setOnAction(_ -> requestFlashCancellation());
 
         localImageButton.getStyleClass().add("secondary-action-button");
@@ -697,13 +702,8 @@ public final class MainWindow {
         targetHeader.setAlignment(Pos.CENTER_LEFT);
         deviceSurface.setAlignment(Pos.TOP_LEFT);
         deviceSurface.setMinHeight(Region.USE_PREF_SIZE);
-        ScrollPane devices = new ScrollPane(deviceSurface);
-        devices.setFitToWidth(true);
-        devices.setFitToHeight(true);
-        devices.setMinHeight(0);
-        devices.setPrefViewportHeight(160);
+        ScrollPane devices = wizardPageScroll(deviceSurface);
         devices.getStyleClass().add("device-scroll");
-        VBox.setVgrow(devices, Priority.ALWAYS);
         targetPage.getChildren().setAll(targetHeader, devices, wizardActions(reviewButton));
         reviewPage.setAlignment(Pos.TOP_LEFT);
 
@@ -725,8 +725,20 @@ public final class MainWindow {
         return workflow;
     }
 
+    /// Keeps overflowing page content scrollable without moving the bottom actions.
+    private static ScrollPane wizardPageScroll(Node content) {
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setFitToHeight(true);
+        scroll.setMinHeight(0);
+        scroll.setPrefViewportHeight(160);
+        scroll.getStyleClass().add("wizard-page-scroll");
+        VBox.setVgrow(scroll, Priority.ALWAYS);
+        return scroll;
+    }
+
     /// Places the forward action at the trailing edge.
-    private static HBox wizardActions(Button... actions) {
+    private static HBox wizardActions(Node... actions) {
         HBox bar = new HBox(8);
         bar.setAlignment(Pos.CENTER_LEFT);
         Region spacer = new Region();
@@ -790,9 +802,16 @@ public final class MainWindow {
     /// Displays the exact destination and overwrite warning before enabling a write.
     private void showWriteReview() {
         FlashTarget target = Objects.requireNonNull(state.target());
+        targetConfirmed.setSelected(false);
         Label title = localizedLabel("gui.dialog.confirmFlash.header");
         title.getStyleClass().add("step-title");
-        reviewPage.getChildren().setAll(title, flashConfirmationContent(target), flashButton);
+        Label warning = localizedLabel(target.isFastbootDevice()
+                ? "gui.dialog.confirmFlash.fastbootWarning" : "gui.dialog.confirmFlash.storageWarning");
+        warning.getStyleClass().add("confirmation-warning");
+        warning.setWrapText(true);
+        VBox footer = new VBox(8, warning, wizardActions(targetConfirmed, flashButton));
+        footer.getStyleClass().add("write-review-footer");
+        reviewPage.getChildren().setAll(title, wizardPageScroll(flashConfirmationContent(target)), footer);
     }
 
 
@@ -2131,7 +2150,7 @@ public final class MainWindow {
 
     /// Starts flashing after final confirmation.
     private void flash() {
-        if (step != WizardStep.REVIEW || showingResult || !canFlash()) {
+        if (step != WizardStep.REVIEW || showingResult || !targetConfirmed.isSelected() || !canFlash()) {
             showInfo(Messages.get("gui.dialog.incompleteSelection"), Messages.get("gui.dialog.flashIncomplete"));
             return;
         }
@@ -2200,7 +2219,7 @@ public final class MainWindow {
         Button again = localizedButton("gui.wizard.newWrite");
         again.getStyleClass().add("header-button");
         again.setOnAction(_ -> goToStep(WizardStep.IMAGE));
-        reviewPage.getChildren().setAll(title, message, again);
+        reviewPage.getChildren().setAll(title, wizardPageScroll(new VBox(message)), wizardActions(again));
         state = state.withTarget(null);
         deviceSurface.getChildren().clear();
         refreshState();
@@ -2807,7 +2826,8 @@ public final class MainWindow {
                 || !canDownloadSelectedImage(selectedImage));
         localImageButton.setDisable(localImageInProgress ? localImageCancellationRequested : busy.get());
         storageButton.setDisable(busy.get() || !canChooseTarget());
-        flashButton.setDisable(step != WizardStep.REVIEW || showingResult || !canFlash());
+        targetConfirmed.setDisable(busy.get());
+        flashButton.setDisable(step != WizardStep.REVIEW || showingResult || !targetConfirmed.isSelected() || !canFlash());
         cancelFlashButton.setDisable(!flashInProgress || cancellationRequested);
         refreshDownloadControls();
     }
@@ -3042,37 +3062,61 @@ public final class MainWindow {
     /// @param target selected target device.
     /// @return confirmation content.
     private Node flashConfirmationContent(FlashTarget target) {
-        GridPane summary = new GridPane();
-        summary.getStyleClass().add("confirmation-summary");
-        summary.setHgap(18);
-        summary.setVgap(8);
-        addConfirmationRow(summary, 0, "gui.dialog.confirmFlash.manufacturer", manufacturerLabel());
-        addConfirmationRow(summary, 1, "gui.dialog.confirmFlash.board", boardLabel());
-        addConfirmationRow(summary, 2, "gui.dialog.confirmFlash.imageSource", imageSourceLabel());
-        addConfirmationRow(summary, 3, "gui.dialog.confirmFlash.target", targetLabel(target));
+        Label sourceTitle = localizedLabel("gui.step.os");
+        sourceTitle.getStyleClass().add("review-section-title");
+        Label source = new Label();
+        source.setWrapText(true);
+        source.getStyleClass().add("review-identity");
+        VBox sourceSection = new VBox(6, sourceTitle, source);
+        @Nullable ImageEntry image = state.image();
+        if (image != null) {
+            source.setText(image.displayName() + " " + image.version());
+            GridPane metadata = new GridPane();
+            metadata.setHgap(14);
+            metadata.setVgap(4);
+            addReviewRow(metadata, 0, Messages.get("gui.dialog.confirmFlash.board"), boardLabel());
+            addReviewRow(metadata, 1, Messages.get("gui.dialog.confirmFlash.manufacturer"), manufacturerLabel());
+            sourceSection.getChildren().add(metadata);
+        } else {
+            source.setText(Objects.requireNonNull(state.localImage()).toAbsolutePath().toString());
+        }
 
-        Label warning = new Label(Messages.get(target.isFastbootDevice()
-                ? "gui.dialog.confirmFlash.fastbootWarning"
-                : "gui.dialog.confirmFlash.storageWarning"));
-        warning.setWrapText(true);
-        warning.getStyleClass().add("confirmation-warning");
+        Label targetHeading = localizedLabel("gui.dialog.confirmFlash.target");
+        targetHeading.getStyleClass().add("review-section-title");
+        VBox destination = new VBox(6, targetHeading);
+        destination.getStyleClass().add("review-destination");
+        if (target.blockDevice() != null) {
+            destination.getChildren().add(targetCellContent(target.blockDevice()));
+        } else if (target.fastbootDevice() != null) {
+            destination.getChildren().add(fastbootTargetCellContent(target.fastbootDevice()));
+        } else {
+            GridPane mappings = new GridPane();
+            mappings.setHgap(14);
+            mappings.setVgap(6);
+            target.blockDevices().forEach((partition, device) ->
+                    addReviewRow(mappings, mappings.getRowCount(), partition, targetLabel(device)));
+            destination.getChildren().add(mappings);
+        }
 
-        VBox content = new VBox(12, summary, warning);
-        content.getStyleClass().add("confirmation-content");
+        VBox content = new VBox(16, sourceSection, destination);
+        content.setMinHeight(Region.USE_PREF_SIZE);
         return content;
     }
+
 
     /// Adds one row to a confirmation summary grid.
     ///
     /// @param summary target summary grid.
     /// @param row row index.
-    /// @param keyLabelKey message key for the row label.
+    /// @param name localized field name or partition identifier.
     /// @param valueText row value.
-    private static void addConfirmationRow(GridPane summary, int row, String keyLabelKey, String valueText) {
-        Label keyLabel = new Label(Messages.get(keyLabelKey));
+    private static void addReviewRow(GridPane summary, int row, String name, String valueText) {
+        Label keyLabel = new Label(name);
+        keyLabel.setWrapText(true);
         keyLabel.getStyleClass().add("confirmation-key");
 
         Label valueLabel = new Label(valueText);
+        valueLabel.setMinWidth(0);
         valueLabel.setWrapText(true);
         valueLabel.getStyleClass().add("confirmation-value");
         GridPane.setHgrow(valueLabel, Priority.ALWAYS);
