@@ -34,6 +34,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
@@ -208,8 +209,25 @@ public final class MainWindow {
     /// Progress rows keyed by stage identifier for the active flash operation.
     private final LinkedHashMap<String, PhaseProgressRow> phaseProgressRows = new LinkedHashMap<>();
 
-    /// Selection controls shown before a flash operation starts.
-    private final VBox selectionControlsBox = new VBox(14);
+    /// Current page of the flashing workflow.
+    private WizardStep step = WizardStep.IMAGE;
+
+    /// Main content for each step; switching pages preserves selection and scroll position.
+    private final VBox imagePage = new VBox(12);
+    /// Device enumeration and partition editors for the current image.
+    private final StackPane deviceSurface = new StackPane();
+    /// Device page, including refresh and forward navigation.
+    private final VBox targetPage = new VBox(12);
+    /// Destructive-operation review, or the result after writing.
+    private final VBox reviewPage = new VBox(16);
+    /// Step indicators, in navigation order.
+    private final List<Button> stepButtons = new ArrayList<>();
+    /// Advances from target selection to review without writing.
+    private final Button reviewButton = localizedButton("gui.wizard.next");
+    /// Refreshes target enumeration without implicitly restoring a selection.
+    private final Button refreshDevices = localizedButton("gui.wizard.refresh");
+    /// Whether the final page is displaying a completed operation.
+    private boolean showingResult;
 
     /// Compact flash progress surface shown while a flash operation is running.
     private final VBox activeFlashBox = new VBox(16);
@@ -238,7 +256,7 @@ public final class MainWindow {
     /// Storage selection summary.
     private final Label storageValue = new Label();
 
-    /// Target step title.
+    /// Header describing the target type required by the source.
     private final Label targetTitle = new Label();
 
     /// Active flash manufacturer summary.
@@ -253,7 +271,7 @@ public final class MainWindow {
     /// Active flash target summary.
     private final Label activeTargetValue = new Label();
 
-    /// Catalog image download button shown next to the operating system selection button.
+    /// Optional download action for the selected catalog image.
     private final Button downloadOsButton = localizedButton("gui.button.downloadOs");
 
     /// Local image selection button.
@@ -265,8 +283,8 @@ public final class MainWindow {
     /// Suppresses completion dialogs after the user cancels local-image preparation.
     private boolean localImageCancellationRequested;
 
-    /// Target selection button.
-    private final Button storageButton = new MFXButton();
+    /// Advances from image selection without touching a device.
+    private final Button storageButton = localizedButton("gui.wizard.next");
 
     /// Settings button.
     private final Button settingsButton = localizedButton("gui.button.settings");
@@ -275,7 +293,7 @@ public final class MainWindow {
     private final AtomicBoolean automaticMetadataUpdateAttempted = new AtomicBoolean();
 
     /// Flash action button.
-    private final Button flashButton = localizedButton("gui.button.flash");
+    private final Button flashButton = localizedButton("gui.wizard.start");
 
     /// Cancel action shown while a flash operation is active.
     private final Button cancelFlashButton = localizedButton("gui.button.cancelFlash");
@@ -352,6 +370,9 @@ public final class MainWindow {
             }
             if (displayedCatalog != null && catalogTask.get() == null && !closing) {
                 showHomeCatalog(displayedCatalog);
+            }
+            if (step == WizardStep.REVIEW && !showingResult && !flashInProgress && state.target() != null) {
+                showWriteReview();
             }
             refreshState();
         });
@@ -621,7 +642,7 @@ public final class MainWindow {
     /// Creates the guided workflow controls.
     ///
     /// @return workflow node.
-    private VBox createWorkflow() {
+    private SplitPane createWorkflow() {
         downloadOsButton.setOnAction(_ -> downloadSelectedImage());
 
         localImageButton.setOnAction(_ -> {
@@ -637,7 +658,9 @@ public final class MainWindow {
             }
         });
 
-        storageButton.setOnAction(_ -> chooseStorage());
+        storageButton.setOnAction(_ -> goToStep(WizardStep.TARGET));
+        reviewButton.setOnAction(_ -> goToStep(WizardStep.REVIEW));
+        refreshDevices.setOnAction(_ -> chooseStorage());
 
         flashButton.setOnAction(_ -> flash());
         cancelFlashButton.setOnAction(_ -> requestFlashCancellation());
@@ -660,25 +683,102 @@ public final class MainWindow {
         VBox.setVgrow(catalogSurface, Priority.ALWAYS);
         showCatalogNotice(Messages.get("gui.progress.loadingCatalog"), false);
 
-        VBox source = summaryField(localizedLabel("gui.step.os"), osValue);
-        source.getChildren().add(new HBox(8, localImageButton, downloadOsButton));
-        VBox target = summaryField(targetTitle, storageValue);
-        target.getChildren().add(storageButton);
-        HBox actions = new HBox(24, source, target, flashButton);
-        actions.setAlignment(Pos.BOTTOM_LEFT);
-        actions.getStyleClass().add("selection-summary");
-        selectionControlsBox.getChildren().setAll(catalogSurface, actions);
-        VBox.setVgrow(selectionControlsBox, Priority.ALWAYS);
-        selectionControlsBox.getStyleClass().add("selection-controls-box");
-        selectionControlsBox.setFillWidth(true);
-        selectionControlsBox.setMaxWidth(Double.MAX_VALUE);
+        reviewButton.getStyleClass().add("step-button");
+        refreshDevices.getStyleClass().add("header-button");
+        imagePage.getChildren().setAll(catalogSurface, wizardActions(localImageButton, downloadOsButton, storageButton));
+        targetTitle.getStyleClass().add("step-title");
+        VBox.setVgrow(deviceSurface, Priority.ALWAYS);
+        targetPage.getChildren().setAll(targetTitle, deviceSurface, wizardActions(refreshDevices, reviewButton));
+        reviewPage.setAlignment(Pos.TOP_LEFT);
 
-        VBox workflow = new VBox(14,
-                selectionControlsBox,
-                createActiveFlashBox());
+        VBox rail = new VBox(2,
+                stepButton(WizardStep.IMAGE, "gui.wizard.image", osValue),
+                stepButton(WizardStep.TARGET, "gui.wizard.target", storageValue),
+                stepButton(WizardStep.REVIEW, "gui.wizard.review", null));
+        rail.getStyleClass().add("wizard-rail");
+        StackPane pages = new StackPane(imagePage, targetPage, reviewPage, createActiveFlashBox());
+        pages.setMinWidth(540);
+        pages.setPadding(new Insets(0, 0, 0, 12));
+        for (Node page : pages.getChildren()) {
+            page.managedProperty().bind(page.visibleProperty());
+        }
+        SplitPane workflow = new SplitPane(rail, pages);
+        SplitPane.setResizableWithParent(rail, false);
+        workflow.setDividerPositions(0.23);
         workflow.getStyleClass().add("workflow");
         return workflow;
     }
+
+    /// Places the forward action at the trailing edge.
+    private static HBox wizardActions(Button... actions) {
+        HBox bar = new HBox(8);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        bar.getChildren().addAll(actions);
+        bar.getChildren().add(actions.length - 1, spacer);
+        return bar;
+    }
+
+    /// Builds a backward navigation entry with an optional selection summary.
+    private Button stepButton(WizardStep destination, String key, @Nullable Label detail) {
+        Label number = new Label(Integer.toString(destination.ordinal() + 1));
+        number.getStyleClass().add("wizard-number");
+        Label title = localizedLabel(key);
+        VBox labels = new VBox(2, title);
+        labels.setMinWidth(0);
+        labels.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(labels, Priority.ALWAYS);
+        if (detail != null) {
+            detail.getStyleClass().add("wizard-detail");
+            detail.setMinWidth(0);
+            detail.visibleProperty().bind(detail.textProperty().isNotEmpty());
+            detail.managedProperty().bind(detail.visibleProperty());
+            Tooltip tooltip = new Tooltip();
+            tooltip.textProperty().bind(detail.textProperty());
+            detail.setTooltip(tooltip);
+            labels.getChildren().add(detail);
+        }
+        HBox graphic = new HBox(8, number, labels);
+        graphic.setAlignment(Pos.CENTER_LEFT);
+        graphic.setMinWidth(0);
+        graphic.setMaxHeight(Region.USE_PREF_SIZE);
+        Button button = new Button("", graphic);
+        button.accessibleTextProperty().bind(title.textProperty());
+        button.getStyleClass().add("wizard-step");
+        button.setMinWidth(0);
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setOnAction(_ -> goToStep(destination));
+        stepButtons.add(button);
+        return button;
+    }
+
+    /// Navigation never writes; the review page owns the only destructive action.
+    private void goToStep(WizardStep destination) {
+        if (busy.get() || destination == step
+                || destination == WizardStep.TARGET && !canChooseTarget()
+                || destination == WizardStep.REVIEW && (step != WizardStep.TARGET || !canFlash())) {
+            return;
+        }
+        step = destination;
+        showingResult = false;
+        if (step == WizardStep.REVIEW) {
+            showWriteReview();
+        }
+        refreshState();
+        if (step == WizardStep.TARGET && deviceSurface.getChildren().isEmpty()) {
+            chooseStorage();
+        }
+    }
+
+    /// Displays the exact destination and overwrite warning before enabling a write.
+    private void showWriteReview() {
+        FlashTarget target = Objects.requireNonNull(state.target());
+        Label title = localizedLabel("gui.dialog.confirmFlash.header");
+        title.getStyleClass().add("step-title");
+        reviewPage.getChildren().setAll(title, flashConfirmationContent(target), flashButton);
+    }
+
 
     /// Creates the flash-only surface used while a write operation is active.
     ///
@@ -731,19 +831,6 @@ public final class MainWindow {
         GridPane.setFillWidth(value, true);
     }
 
-    /// Builds one flexible summary column; full values remain available when the window is narrow.
-    private static VBox summaryField(Label title, Label value) {
-        title.getStyleClass().add("summary-caption");
-        value.getStyleClass().add("summary-value");
-        Tooltip tooltip = new Tooltip();
-        tooltip.textProperty().bind(value.textProperty());
-        value.setTooltip(tooltip);
-        VBox column = new VBox(3, title, value);
-        column.setMinWidth(0);
-        column.setPrefWidth(160);
-        HBox.setHgrow(column, Priority.ALWAYS);
-        return column;
-    }
 
     /// Creates a label bound to a localized message.
     ///
@@ -1569,7 +1656,10 @@ public final class MainWindow {
     ///
     /// @param image image selected from the filtered catalog.
     private void selectCatalogImage(ImageEntry image) {
-        state = new WizardState(image, null, image.equals(state.image()) ? state.target() : null);
+        if (!image.equals(state.image()) || state.imported()) {
+            deviceSurface.getChildren().clear();
+            state = new WizardState(image, null, null);
+        }
         refreshState();
     }
 
@@ -1665,6 +1755,7 @@ public final class MainWindow {
         if (catalogList != null) {
             catalogList.getSelectionModel().clearSelection();
         }
+        deviceSurface.getChildren().clear();
         state = new WizardState(null, source, null);
         refreshState();
     }
@@ -1697,6 +1788,7 @@ public final class MainWindow {
         if (catalogList != null) {
             catalogList.getSelectionModel().clearSelection();
         }
+        deviceSurface.getChildren().clear();
         state = new WizardState(image, null, null, true);
         refreshCatalogCacheStatus(image);
         refreshState();
@@ -1751,8 +1843,13 @@ public final class MainWindow {
         });
     }
 
-    /// Opens the storage selection dialog.
+    /// Enumerates eligible devices. A new scan requires a fresh explicit selection.
     private void chooseStorage() {
+        if (step != WizardStep.TARGET || busy.get() || !canChooseTarget()) {
+            return;
+        }
+        state = state.withTarget(null);
+        deviceSurface.getChildren().setAll(localizedLabel("gui.progress.detectingDevices"));
         if (requiresFastbootTarget()) {
             Task<List<FastbootDevice>> task = new Task<>() {
                 /// Loads fastboot devices outside the JavaFX application thread.
@@ -1765,7 +1862,7 @@ public final class MainWindow {
                 }
             };
 
-            startBackgroundTask(task, Messages.get("gui.dialog.deviceError"), this::showFastbootDialog);
+            startBackgroundTask(task, this::showFastbootDevices, this::showDeviceError);
             return;
         }
 
@@ -1780,123 +1877,91 @@ public final class MainWindow {
             }
         };
 
-        startBackgroundTask(task, Messages.get("gui.dialog.deviceError"), this::showStorageDialog);
+        startBackgroundTask(task, this::showStorageDevices, this::showDeviceError);
     }
 
-    /// Shows the fastboot target selection dialog.
-    ///
-    /// @param devices target devices.
-    private void showFastbootDialog(List<FastbootDevice> devices) {
+    /// Leaves the refresh action available when enumeration fails.
+    private void showDeviceError(@Nullable Throwable failure) {
+        Label message = new Label(Messages.get("gui.dialog.deviceError") + ": "
+                + (failure == null ? Messages.get("gui.dialog.emptyResult") : failure.getLocalizedMessage()));
+        message.setWrapText(true);
+        deviceSurface.getChildren().setAll(message);
+    }
+
+    /// Displays fastboot devices in the target step.
+    private void showFastbootDevices(List<FastbootDevice> devices) {
         if (devices.isEmpty()) {
-            showInfo(Messages.get("gui.dialog.noFastbootDevices"), Messages.get("gui.dialog.noFastbootDevices.message"));
-            return;
+            deviceSurface.getChildren().setAll(localizedLabel("gui.dialog.noFastbootDevices.message"));
+        } else {
+            showDeviceList(devices, MainWindow::fastbootTargetMatches, MainWindow::fastbootTargetCellContent,
+                    FlashTarget::fastbootDevice);
         }
+    }
 
-        ListView<FastbootDevice> listView = selectionListView();
-        String header = Messages.get("gui.dialog.chooseFastbootDevice.header");
-        Node content = searchableSelectionContent(header, listView, devices, MainWindow::fastbootTargetMatches);
-        listView.setCellFactory(_ -> new MFXLegacyListCell<>() {
-            /// Updates one fastboot target list cell.
-            ///
-            /// @param item target device.
-            /// @param empty whether the cell is empty.
+    /// Displays writable storage or a partition mapping for the chosen image.
+    private void showStorageDevices(List<BlockDevice> devices) {
+        var supported = supportedTargets(devices);
+        if (supported.isEmpty()) {
+            deviceSurface.getChildren().setAll(localizedLabel(devices.isEmpty()
+                    ? "gui.dialog.noStorageDevices.message" : "gui.dialog.noSupportedStorageDevices.message"));
+        } else if (requiresPartitionTargets()) {
+            showPartitionStorage(supported, Objects.requireNonNull(state.image()));
+        } else {
+            showDeviceList(supported, MainWindow::targetMatches, MainWindow::targetCellContent, FlashTarget::blockDevice);
+        }
+    }
+
+    /// Displays a searchable device list without selecting a destination on the user's behalf.
+    private <T> void showDeviceList(List<T> devices, BiPredicate<T, String> matches, Function<T, Node> render,
+                                    Function<T, FlashTarget> toTarget) {
+        ListView<T> list = new ListView<>();
+        list.getStyleClass().add("catalog-list-view");
+        list.setId("target-list");
+        list.setCellFactory(_ -> new ListCell<>() {
+            /// Displays one device and clears recycled rows.
             @Override
-            protected void updateItem(@Nullable FastbootDevice item, boolean empty) {
+            protected void updateItem(@Nullable T item, boolean empty) {
                 super.updateItem(item, empty);
-                clearSelectionCellStyles(this);
-                if (empty || item == null) {
-                    setText(null);
-                    setGraphic(null);
-                    return;
-                }
-
-                setText(null);
-                setGraphic(fastbootTargetCellContent(item));
-                getStyleClass().add("safe-target-cell");
+                setGraphic(empty || item == null ? null : render.apply(item));
             }
         });
-        selectCurrentFastbootTarget(listView, state.target());
-
-        if (showSearchableSelectionDialog(Messages.get("gui.dialog.chooseFastbootDevice"), content, listView, selectionCanConfirm(listView))) {
-            FastbootDevice selected = listView.getSelectionModel().getSelectedItem();
-            if (selected != null) {
-                state = state.withTarget(FlashTarget.fastbootDevice(selected));
-                refreshState();
+        FilteredList<T> filtered = new FilteredList<>(FXCollections.observableArrayList(devices));
+        list.setItems(filtered);
+        TextField search = selectionSearchField();
+        search.textProperty().addListener((_, _, text) -> {
+            String query = normalizeSearchQuery(text);
+            @Nullable T selected = list.getSelectionModel().getSelectedItem();
+            if (selected != null && !matches.test(selected, query)) {
+                list.getSelectionModel().clearSelection();
             }
-        }
-    }
-
-    /// Shows the storage selection dialog.
-    ///
-    /// @param devices target devices.
-    private void showStorageDialog(List<BlockDevice> devices) {
-        if (devices.isEmpty()) {
-            showInfo(Messages.get("gui.dialog.noStorageDevices"), Messages.get("gui.dialog.noStorageDevices.message"));
-            return;
-        }
-
-        @Unmodifiable List<BlockDevice> supportedDevices = supportedTargets(devices);
-        if (supportedDevices.isEmpty()) {
-            showInfo(
-                    Messages.get("gui.dialog.noSupportedStorageDevices"),
-                    Messages.get("gui.dialog.noSupportedStorageDevices.message"));
-            return;
-        }
-
-        @Nullable ImageEntry image = state.image();
-        if (GuiSelectionRules.requiresPartitionTargets(image)) {
-            showPartitionStorageDialog(supportedDevices, image);
-            return;
-        }
-
-        ListView<BlockDevice> listView = selectionListView();
-        String header = Messages.get("gui.dialog.chooseStorageDevice.header");
-        Node content = searchableSelectionContent(header, listView, supportedDevices, MainWindow::targetMatches);
-        listView.setCellFactory(_ -> new MFXLegacyListCell<>() {
-            /// Updates one target list cell.
-            ///
-            /// @param item target device.
-            /// @param empty whether the cell is empty.
-            @Override
-            protected void updateItem(@Nullable BlockDevice item, boolean empty) {
-                super.updateItem(item, empty);
-                clearSelectionCellStyles(this);
-                if (empty || item == null) {
-                    setText(null);
-                    setGraphic(null);
-                    return;
-                }
-
-                setText(null);
-                setGraphic(targetCellContent(item));
-                getStyleClass().add("safe-target-cell");
-            }
+            filtered.setPredicate(item -> query.isEmpty() || matches.test(item, query));
         });
-        selectCurrentBlockTarget(listView, state.target());
-
-        if (showSearchableSelectionDialog(Messages.get("gui.dialog.chooseStorageDevice"), content, listView, selectionCanConfirm(listView))) {
-            BlockDevice selected = listView.getSelectionModel().getSelectedItem();
-            if (selected != null) {
-                state = state.withTarget(FlashTarget.blockDevice(selected));
-                refreshState();
-            }
-        }
+        list.setPlaceholder(localizedLabel("gui.search.noMatch"));
+        list.getSelectionModel().selectedItemProperty().addListener((_, _, item) ->
+                selectTarget(item == null ? null : toTarget.apply(item)));
+        VBox content = new VBox(10, search, list);
+        VBox.setVgrow(list, Priority.ALWAYS);
+        deviceSurface.getChildren().setAll(content);
     }
 
-    /// Shows the multi-partition storage selection dialog.
+    /// Changes only the destination, never the current page.
+    private void selectTarget(@Nullable FlashTarget target) {
+        state = state.withTarget(target);
+        refreshState();
+    }
+
+
+    /// Displays one destination selector per partition.
     ///
     /// @param devices target devices.
     /// @param image selected image.
-    private void showPartitionStorageDialog(List<BlockDevice> devices, ImageEntry image) {
+    private void showPartitionStorage(List<BlockDevice> devices, ImageEntry image) {
         LinkedHashMap<String, MFXComboBox<BlockDevice>> selectors = new LinkedHashMap<>();
         GridPane grid = new GridPane();
         grid.getStyleClass().add("partition-target-grid");
         grid.setHgap(14);
         grid.setVgap(10);
 
-        @Nullable FlashTarget currentTarget = state.target();
-        @Unmodifiable Map<String, BlockDevice> currentTargets =
-                currentTarget == null ? Map.of() : currentTarget.blockDevices();
 
         int row = 0;
         for (String partition : image.partitionMap().keySet()) {
@@ -1936,13 +2001,6 @@ public final class MainWindow {
                 }
             });
 
-            @Nullable BlockDevice current = currentTargets.get(partition);
-            if (current != null) {
-                @Nullable BlockDevice matching = blockDeviceById(devices, current.id());
-                if (matching != null) {
-                    selector.setValue(matching);
-                }
-            }
 
             selectors.put(partition, selector);
             grid.add(partitionLabel, 0, row);
@@ -1954,21 +2012,24 @@ public final class MainWindow {
         message.setWrapText(true);
         message.getStyleClass().add("dialog-message");
 
-        VBox content = new VBox(14, message, grid);
+        Label conflict = localizedLabel("gui.dialog.duplicateStorage");
+        conflict.getStyleClass().add("confirmation-warning");
+        conflict.setVisible(false);
+        conflict.managedProperty().bind(conflict.visibleProperty());
+        VBox content = new VBox(14, message, grid, conflict);
         content.getStyleClass().add("partition-target-content");
 
-        if (showSelectionDialog(
-                Messages.get("gui.dialog.choosePartitionStorageDevice"),
-                Messages.get("gui.dialog.choosePartitionStorageDevice.header"),
-                content,
-                partitionSelectorsReady(selectors))) {
-            @Nullable FlashTarget selectedTarget = partitionTargetSelection(selectors);
-            if (selectedTarget != null) {
-                state = state.withTarget(selectedTarget);
-                refreshState();
-            }
+        deviceSurface.getChildren().setAll(content);
+        var ready = partitionSelectorsReady(selectors);
+        for (var selector : selectors.values()) {
+            selector.valueProperty().addListener((_, _, _) -> {
+                @Nullable FlashTarget target = ready.get() ? partitionTargetSelection(selectors) : null;
+                conflict.setVisible(ready.get() && target == null);
+                selectTarget(target);
+            });
         }
     }
+
 
     /// Returns whether every partition selector has a target.
     ///
@@ -1997,26 +2058,10 @@ public final class MainWindow {
         for (Map.Entry<String, MFXComboBox<BlockDevice>> entry : selectors.entrySet()) {
             String partition = entry.getKey();
             @Nullable BlockDevice target = entry.getValue().getValue();
-            if (target == null) {
-                showInfo(
-                        Messages.get("gui.dialog.incompleteSelection"),
-                        Messages.get("gui.dialog.partitionStorageIncomplete"));
-                return null;
-            }
-            if (!targetWritable(target)) {
-                showInfo(
-                        Messages.get("gui.dialog.blockedStorage"),
-                        Messages.get("gui.dialog.blockedPartitionStorage.message", partition, targetSafetyLabel(target)));
+            if (target == null || !targetWritable(target) || !targetPaths.add(target.path().toAbsolutePath().normalize())) {
                 return null;
             }
 
-            Path targetPath = target.path().toAbsolutePath().normalize();
-            if (!targetPaths.add(targetPath)) {
-                showInfo(
-                        Messages.get("gui.dialog.duplicateStorage"),
-                        Messages.get("gui.dialog.duplicateStorage.message", targetPathText(target)));
-                return null;
-            }
             targets.put(partition, target);
         }
         return FlashTarget.blockDevices(targets);
@@ -2024,7 +2069,7 @@ public final class MainWindow {
 
     /// Starts flashing after final confirmation.
     private void flash() {
-        if (!hasImageSource() || state.target() == null) {
+        if (step != WizardStep.REVIEW || showingResult || !canFlash()) {
             showInfo(Messages.get("gui.dialog.incompleteSelection"), Messages.get("gui.dialog.flashIncomplete"));
             return;
         }
@@ -2050,17 +2095,6 @@ public final class MainWindow {
             return;
         }
 
-        Node confirmContent = flashConfirmationContent(selectedTarget);
-        if (!showConfirmationDialog(
-                Messages.get("gui.dialog.confirmFlash"),
-                Messages.get("gui.dialog.confirmFlash.header"),
-                confirmContent,
-                "gui.button.flash",
-                "material-confirm-dialog",
-                null,
-                null)) {
-            return;
-        }
 
         flashInProgress = true;
         long progressGeneration = beginPhaseProgress(selectedImage, selectedTarget);
@@ -2087,14 +2121,29 @@ public final class MainWindow {
             }
         };
 
-        startBackgroundTask(task, Messages.get("gui.dialog.flashFailed"), result -> {
-            if (result.success()) {
-                showInfo(Messages.get("gui.dialog.complete"), result.message());
-            } else {
-                showError(Messages.get("gui.dialog.flashFailed"), result.message());
-            }
-        });
+        startBackgroundTask(task, result -> showWriteResult(
+                result.success() ? "gui.dialog.complete" : "gui.dialog.flashFailed", result.message()),
+                failure -> showWriteResult("gui.dialog.flashFailed", failure == null
+                        ? Messages.get("gui.dialog.emptyResult") : failure.getMessage()));
     }
+
+    /// Finishes on the result page; repeating a write requires selecting a destination again.
+    private void showWriteResult(String titleKey, @Nullable String detail) {
+        showingResult = true;
+        step = WizardStep.REVIEW;
+        Label title = localizedLabel(titleKey);
+        title.getStyleClass().add("step-title");
+        Label message = new Label(detail);
+        message.setWrapText(true);
+        Button again = localizedButton("gui.wizard.newWrite");
+        again.getStyleClass().add("header-button");
+        again.setOnAction(_ -> goToStep(WizardStep.IMAGE));
+        reviewPage.getChildren().setAll(title, message, again);
+        state = state.withTarget(null);
+        deviceSurface.getChildren().clear();
+        refreshState();
+    }
+
 
     /// Image of the active download, or null when no download is running.
     private @Nullable ImageEntry downloadImage;
@@ -2429,10 +2478,9 @@ public final class MainWindow {
         thread.interrupt();
     }
 
-    /// Shows the flash cancellation result dialog.
+    /// Reports cancellation on the final page after the writer has stopped.
     private void showFlashCancelled() {
-        showInfo(
-                Messages.get("gui.dialog.flashCancelled"),
+        showWriteResult("gui.dialog.flashCancelled",
                 Messages.get("gui.dialog.flashCancelled.message"));
     }
 
@@ -2662,19 +2710,33 @@ public final class MainWindow {
 
     /// Refreshes labels and enabled states from the current selections.
     private void refreshState() {
-        osValue.setText(state.image() != null ? state.image().displayName() + " " + state.image().version()
-                : state.localImage() != null ? localImageLabel() : Messages.get("gui.value.os.none"));
-        boolean fastbootTarget = requiresFastbootTarget();
-        targetTitle.setText(Messages.get(fastbootTarget ? "gui.step.fastboot" : "gui.step.storage"));
-        storageButton.setText(Messages.get(fastbootTarget ? "gui.button.chooseFastboot" : "gui.button.chooseStorage"));
         @Nullable FlashTarget target = state.target();
-        storageValue.setText(target == null ? targetNoneLabel() : targetLabel(target));
+        if (!hasImageSource() && !flashInProgress) {
+            step = WizardStep.IMAGE;
+        }
+        osValue.setText(state.image() != null ? state.image().displayName() + " " + state.image().version()
+                : state.localImage() != null ? localImageLabel() : "");
+        storageValue.setText(target == null ? "" : target.blockDevice() != null ? target.blockDevice().displayName()
+                : target.fastbootDevice() != null ? target.fastbootDevice().serial()
+                : Messages.get("gui.wizard.partitions", target.blockDevices().size()));
+        targetTitle.setText(Messages.get(requiresFastbootTarget() ? "gui.dialog.chooseFastbootDevice.header"
+                : requiresPartitionTargets() ? "gui.dialog.choosePartitionStorageDevice.header"
+                : "gui.dialog.chooseStorageDevice.header"));
         refreshActiveFlashSummary(target);
-        boolean showActiveFlashBox = flashInProgress;
-        selectionControlsBox.setVisible(!showActiveFlashBox);
-        selectionControlsBox.setManaged(!showActiveFlashBox);
-        activeFlashBox.setVisible(showActiveFlashBox);
-        activeFlashBox.setManaged(showActiveFlashBox);
+        imagePage.setVisible(step == WizardStep.IMAGE && !flashInProgress);
+        targetPage.setVisible(step == WizardStep.TARGET && !flashInProgress);
+        reviewPage.setVisible(step == WizardStep.REVIEW && !flashInProgress);
+        activeFlashBox.setVisible(flashInProgress);
+        WizardStep current = flashInProgress ? WizardStep.REVIEW : step;
+        for (WizardStep entry : WizardStep.values()) {
+            Button button = stepButtons.get(entry.ordinal());
+            button.setDisable(busy.get() || entry.ordinal() > current.ordinal());
+            button.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("current"), entry == current);
+        }
+        refreshDevices.setDisable(busy.get());
+        deviceSurface.setDisable(busy.get());
+        reviewButton.setDisable(!canFlash());
+
         settingsButton.setDisable(busy.get());
         catalogSurface.setDisable(busy.get());
         @Nullable ImageEntry selectedImage = state.image();
@@ -2683,8 +2745,8 @@ public final class MainWindow {
                 || selectedImage == null || state.imported()
                 || !canDownloadSelectedImage(selectedImage));
         localImageButton.setDisable(localImageInProgress ? localImageCancellationRequested : busy.get());
-        storageButton.setDisable(busy.get() || !hasImageSource());
-        flashButton.setDisable(!canFlash());
+        storageButton.setDisable(busy.get() || !canChooseTarget());
+        flashButton.setDisable(step != WizardStep.REVIEW || showingResult || !canFlash());
         cancelFlashButton.setDisable(!flashInProgress || cancellationRequested);
         refreshDownloadControls();
     }
@@ -2822,6 +2884,11 @@ public final class MainWindow {
         activeBoardValue.setText(boardLabel());
         activeImageValue.setText(imageSourceLabel());
         activeTargetValue.setText(target == null ? targetNoneLabel() : targetLabel(target));
+    }
+
+    /// Download-only catalog entries cannot advance to device selection.
+    private boolean canChooseTarget() {
+        return hasImageSource() && (state.image() == null || catalogImageFlashable(state.image()));
     }
 
     /// Returns whether the current state can start a flash operation.
@@ -3023,61 +3090,6 @@ public final class MainWindow {
         return Messages.get("gui.value.os.none");
     }
 
-    /// Restores the current block target when the dialog opens.
-    ///
-    /// The dialog never selects a target on the user's behalf, because writing to a device is
-    /// destructive: nothing is selected unless the user previously chose that target.
-    ///
-    /// @param listView target list view.
-    /// @param target selected target.
-    private static void selectCurrentBlockTarget(ListView<BlockDevice> listView, @Nullable FlashTarget target) {
-        @Nullable BlockDevice blockDevice = target == null ? null : target.blockDevice();
-        if (blockDevice == null) {
-            return;
-        }
-
-        for (int i = 0; i < listView.getItems().size(); i++) {
-            if (listView.getItems().get(i).id().equals(blockDevice.id())) {
-                listView.getSelectionModel().select(i);
-                return;
-            }
-        }
-    }
-
-    /// Restores the current fastboot target when the dialog opens.
-    ///
-    /// The dialog never selects a target on the user's behalf, because writing to a device is
-    /// destructive: nothing is selected unless the user previously chose that target.
-    ///
-    /// @param listView target list view.
-    /// @param target selected target.
-    private static void selectCurrentFastbootTarget(ListView<FastbootDevice> listView, @Nullable FlashTarget target) {
-        @Nullable FastbootDevice fastbootDevice = target == null ? null : target.fastbootDevice();
-        if (fastbootDevice == null) {
-            return;
-        }
-
-        for (int i = 0; i < listView.getItems().size(); i++) {
-            if (listView.getItems().get(i).id().equals(fastbootDevice.id())) {
-                listView.getSelectionModel().select(i);
-                return;
-            }
-        }
-    }
-
-    /// Finds one block device by id in a device list.
-    ///
-    /// @param devices device list.
-    /// @param id target device id.
-    /// @return matching block device, or null when not found.
-    private static @Nullable BlockDevice blockDeviceById(List<BlockDevice> devices, String id) {
-        for (BlockDevice device : devices) {
-            if (device.id().equals(id)) {
-                return device;
-            }
-        }
-        return null;
-    }
 
     /// Returns whether an image entry matches a search query.
     ///
@@ -3182,14 +3194,6 @@ public final class MainWindow {
         return cacheStatus == null ? ImageCacheStatus.unknown(image.distfiles().size()) : cacheStatus;
     }
 
-    /// Clears state-dependent list cell styles.
-    ///
-    /// @param cell list cell to reset.
-    private static void clearSelectionCellStyles(MFXLegacyListCell<?> cell) {
-        cell.getStyleClass().removeAll(
-                "safe-target-cell",
-                "blocked-target-cell");
-    }
 
     /// Creates rich content for one image list cell.
     ///
@@ -3985,10 +3989,14 @@ public final class MainWindow {
         }
 
         /// Replaces the destination without changing how the source was selected.
-        private WizardState withTarget(FlashTarget target) {
+        private WizardState withTarget(@Nullable FlashTarget target) {
             return new WizardState(image, localImage, target, imported);
         }
     }
+
+    /// Pages of the user-driven flashing workflow.
+    @NotNullByDefault
+    private enum WizardStep { IMAGE, TARGET, REVIEW }
 
     /// JavaFX controls for one flash phase progress row.
     ///

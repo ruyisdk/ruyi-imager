@@ -32,7 +32,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.ScrollBar;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
-import javafx.scene.control.ListView;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -830,6 +830,8 @@ public final class MainWindowJavaFxSmokeTest {
             assertFalse(target.blockDevices().isEmpty());
             assertEquals(boot, target.blockDevices().get("boot"));
             assertEquals(root, target.blockDevices().get("root"));
+            selectors.get("root").setValue(boot);
+            assertNull(window.partitionTargetSelection(selectors));
             return null;
         });
     }
@@ -1294,6 +1296,85 @@ public final class MainWindowJavaFxSmokeTest {
                 MainWindow.initialPhaseProgressStages(fastbootImage, FlashTarget.fastbootDevice(fastboot)));
     }
 
+    /// Navigating backward preserves both choices, but a different source invalidates the destination.
+    @Test
+    public void reviewsOnlyExplicitlySelectedDevices(@TempDir Path directory) throws Exception {
+        runOnJavaFxThread(() -> {
+            MainWindow window = new MainWindow(testServices(directory));
+            try {
+                window.showHomeCatalog(new MainWindow.CatalogLoadResult(manyImages(), Map.of()));
+                var images = (ListView<?>) windowField(window, "catalogList");
+                images.getSelectionModel().selectFirst();
+                var devices = MainWindow.class.getDeclaredMethod("showStorageDevices", List.class);
+                new Scene(window.root(), 840, 560);
+                window.root().applyCss();
+                devices.setAccessible(true);
+                devices.invoke(window, List.of(blockDevice("example", directory.resolve("target.raw"))));
+                var next = (Button) windowField(window, "storageButton");
+                var review = (Button) windowField(window, "reviewButton");
+                var flash = (Button) windowField(window, "flashButton");
+                next.fire();
+                assertTrue(((Node) windowField(window, "targetPage")).isVisible());
+                assertTrue(review.isDisabled());
+                var targets = (ListView<?>) window.root().lookup("#target-list");
+                targets.getSelectionModel().selectFirst();
+                assertFalse(review.isDisabled());
+                review.fire();
+                assertTrue(((Node) windowField(window, "reviewPage")).isVisible());
+                assertNotNull(window.root().lookup(".confirmation-warning"));
+                assertFalse(flash.isDisabled());
+                var steps = (List<?>) windowField(window, "stepButtons");
+                ((Button) steps.get(1)).fire();
+                assertSame(targets, window.root().lookup("#target-list"));
+                assertEquals(0, targets.getSelectionModel().getSelectedIndex());
+                ((Button) steps.getFirst()).fire();
+                assertEquals(0, images.getSelectionModel().getSelectedIndex());
+                images.getSelectionModel().select(1);
+                assertTrue(review.isDisabled());
+                assertNull(window.root().lookup("#target-list"));
+            } finally {
+                window.shutdown();
+            }
+            return null;
+        });
+    }
+
+    /// Widening the sidebar gives a long image name more space without obscuring the catalog.
+    @ParameterizedTest
+    @ValueSource(ints = {840, 1180})
+    public void resizesWizardSummary(int width, @TempDir Path directory) throws Exception {
+        runOnJavaFxThread(() -> {
+            MainWindow window = new MainWindow(testServices(directory));
+            try {
+                ImageEntry entry = image("bianbu", "Official Bianbu Desktop Image for Test Board",
+                        "generic", "dd-v1", Map.of("disk", "disk.img"));
+                window.showHomeCatalog(new MainWindow.CatalogLoadResult(List.of(entry), Map.of()));
+                Scene scene = new Scene(window.root(), width, 650);
+                scene.getStylesheets().add(applicationStylesheet());
+                ((ListView<?>) windowField(window, "catalogList")).getSelectionModel().selectFirst();
+                window.root().applyCss();
+                window.root().layout();
+                SplitPane split = (SplitPane) window.root().lookup(".workflow");
+                Node rail = split.getItems().getFirst();
+                Label summary = (Label) windowField(window, "osValue");
+                split.setDividerPosition(0, 0);
+                window.root().layout();
+                double narrow = summary.getWidth();
+                assertTrue(narrow < summary.prefWidth(-1));
+                split.setDividerPosition(0, 1);
+                window.root().layout();
+                assertTrue(summary.getWidth() > narrow + 30);
+                assertTrue(summary.localToScene(summary.getLayoutBounds()).getMaxX()
+                        <= rail.localToScene(rail.getLayoutBounds()).getMaxX());
+                assertTrue(split.getItems().getLast().getLayoutBounds().getWidth() >= 540);
+                assertTrue(split.localToScene(split.getLayoutBounds()).getMaxX() <= width);
+            } finally {
+                window.shutdown();
+            }
+            return null;
+        });
+    }
+
     /// Keeps a single-line footer stable across progress changes, scrolling, and flash-view transitions.
     ///
     /// @param width available window width.
@@ -1324,35 +1405,29 @@ public final class MainWindowJavaFxSmokeTest {
                 assertTrue(headerHeight <= 130);
                 assertEquals(32, footer.getLayoutBounds().getHeight(), 0.5);
                 assertEquals(scene.getHeight(), footer.localToScene(footer.getLayoutBounds()).getMaxY(), 0.5);
-                assertTrue(flash.getParent().getParent().isVisible());
+                assertNull(flash.getParent());
                 assertFalse(cancel.getParent().getParent().isVisible());
                 assertAbove(header, workflow);
                 assertAbove(workflow, footer);
                 Node catalog = window.root().lookup(".catalog-surface");
-                Node actions = window.root().lookup(".selection-summary");
-                assertAbove(catalog, actions);
-                assertTrue(catalog.getLayoutBounds().getWidth() > width * 0.85);
-                assertTrue(catalog.getLayoutBounds().getHeight() > scene.getHeight() * 0.45);
-                assertAbove(actions, footer);
+                Node rail = window.root().lookup(".wizard-rail");
+                assertTrue(rail.localToScene(rail.getLayoutBounds()).getMaxX()
+                        < catalog.localToScene(catalog.getLayoutBounds()).getMinX());
+                assertAbove(catalog, footer);
                 var local = (Button) windowField(window, "localImageButton");
                 var download = (Button) windowField(window, "downloadOsButton");
-                var storage = (Button) windowField(window, "storageButton");
-                assertTrue(local.isVisible());
+                var next = (Button) windowField(window, "storageButton");
                 assertAbove(catalog, local);
-                assertFalse(download.isManaged());
+                assertTrue(next.isDisabled());
                 var list = (ListView<?>) windowField(window, "catalogList");
                 list.getSelectionModel().selectFirst();
-                window.root().layout();
-                assertTrue(download.isVisible());
+                assertFalse(next.isDisabled());
                 assertTrue(download.isManaged());
-                assertTrue(local.localToScene(local.getLayoutBounds()).getMaxX()
-                        < download.localToScene(download.getLayoutBounds()).getMinX());
-                assertTrue(download.localToScene(download.getLayoutBounds()).getMaxX()
-                        < storage.localToScene(storage.getLayoutBounds()).getMinX());
-                assertTrue(flash.localToScene(flash.getLayoutBounds()).getMaxX() <= scene.getWidth());
+                assertTrue(((Node) windowField(window, "imagePage")).isVisible());
+                assertFalse(((Node) windowField(window, "targetPage")).isVisible());
                 list.getSelectionModel().clearSelection();
-                assertFalse(download.isVisible());
                 assertFalse(download.isManaged());
+
                 String detail = "Writing https://example.invalid/" + "long-image-directory/".repeat(20) + "root.img";
                 status.setText(detail);
                 progress.setVisible(true);
@@ -1374,7 +1449,7 @@ public final class MainWindowJavaFxSmokeTest {
                 refresh.setAccessible(true);
                 flashing.setBoolean(window, true);
                 refresh.invoke(window);
-                assertFalse(flash.getParent().getParent().isVisible());
+                assertFalse(((Node) windowField(window, "imagePage")).isVisible());
                 assertTrue(cancel.getParent().getParent().isVisible());
 
                 var update = MainWindow.class.getDeclaredMethod("updatePhaseProgress", long.class, ProgressEvent.class);
