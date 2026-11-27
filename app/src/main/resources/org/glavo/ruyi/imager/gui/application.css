@@ -145,6 +145,42 @@
     -fx-text-fill: #364152;
 }
 
+.device-scroll, .device-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.page-loading .progress-indicator {
+    -fx-progress-color: -ruyi-primary;
+}
+
+.page-loading > .label {
+    -fx-text-fill: #465568;
+}
+
+.target-choice, .target-notice {
+    -fx-padding: 12 14;
+    -fx-background-color: white;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-border-color: #d9dfe7;
+}
+
+.target-choice {
+    -fx-graphic-text-gap: 0;
+    -fx-alignment: center-left;
+    -fx-cursor: hand;
+}
+
+.target-choice:selected {
+    -fx-background-color: -ruyi-primary-selected;
+    -fx-border-color: -ruyi-primary;
+}
+
+.target-choice:focused {
+    -fx-border-color: -ruyi-primary;
+}
+
 .wizard-rail {
     -fx-min-width: 150px;
     -fx-padding: 0 4 0 0;

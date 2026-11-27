@@ -34,8 +34,12 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.RadioButton;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -681,14 +685,26 @@ public final class MainWindow {
         catalogSurface.getStyleClass().add("catalog-surface");
         catalogSurface.setMinHeight(110);
         VBox.setVgrow(catalogSurface, Priority.ALWAYS);
-        showCatalogNotice(Messages.get("gui.progress.loadingCatalog"), false);
+        catalogSurface.getChildren().setAll(loadingView(localizedLabel("gui.progress.loadingCatalog")));
 
         reviewButton.getStyleClass().add("step-button");
         refreshDevices.getStyleClass().add("header-button");
         imagePage.getChildren().setAll(catalogSurface, wizardActions(localImageButton, downloadOsButton, storageButton));
         targetTitle.getStyleClass().add("step-title");
-        VBox.setVgrow(deviceSurface, Priority.ALWAYS);
-        targetPage.getChildren().setAll(targetTitle, deviceSurface, wizardActions(refreshDevices, reviewButton));
+        Region targetHeaderSpacer = new Region();
+        HBox.setHgrow(targetHeaderSpacer, Priority.ALWAYS);
+        HBox targetHeader = new HBox(10, targetTitle, targetHeaderSpacer, refreshDevices);
+        targetHeader.setAlignment(Pos.CENTER_LEFT);
+        deviceSurface.setAlignment(Pos.TOP_LEFT);
+        deviceSurface.setMinHeight(Region.USE_PREF_SIZE);
+        ScrollPane devices = new ScrollPane(deviceSurface);
+        devices.setFitToWidth(true);
+        devices.setFitToHeight(true);
+        devices.setMinHeight(0);
+        devices.setPrefViewportHeight(160);
+        devices.getStyleClass().add("device-scroll");
+        VBox.setVgrow(devices, Priority.ALWAYS);
+        targetPage.getChildren().setAll(targetHeader, devices, wizardActions(reviewButton));
         reviewPage.setAlignment(Pos.TOP_LEFT);
 
         VBox rail = new VBox(2,
@@ -1569,8 +1585,7 @@ public final class MainWindow {
         catalogTask.set(task);
         Label loading = new Label(Messages.get("gui.progress.loadingCatalog"));
         task.messageProperty().addListener((_, _, message) -> loading.setText(message));
-        loading.setWrapText(true);
-        catalogSurface.getChildren().setAll(loading);
+        catalogSurface.getChildren().setAll(loadingView(loading));
         task.setOnSucceeded(_ -> {
             if (catalogTask.get() == task) {
                 catalogTask.set(null);
@@ -1582,25 +1597,23 @@ public final class MainWindow {
                 catalogTask.set(null);
                 Throwable failure = task.getException();
                 LOGGER.warn("Could not load the homepage catalog.", failure);
-                showCatalogNotice(Messages.get("gui.dialog.imageError") + ": " + failure.getLocalizedMessage(), true);
+                showCatalogNotice(Messages.get("gui.dialog.imageError") + ": " + failure.getLocalizedMessage());
             }
         });
         Thread.ofPlatform().daemon().name("ruyi-home-catalog").start(task);
     }
 
     /// Displays catalog errors and empty states without interrupting local-file work.
-    private void showCatalogNotice(String message, boolean canRetry) {
+    private void showCatalogNotice(String message) {
         Label label = new Label(message);
         label.setWrapText(true);
         label.setMaxWidth(520);
         VBox notice = new VBox(10, label);
         notice.setAlignment(Pos.CENTER);
-        if (canRetry) {
-            Button retry = localizedButton("gui.catalog.retry");
-            retry.getStyleClass().add("header-button");
-            retry.setOnAction(_ -> loadHomeCatalog(CatalogRefresh.FORCE));
-            notice.getChildren().add(retry);
-        }
+        Button retry = localizedButton("gui.catalog.retry");
+        retry.getStyleClass().add("header-button");
+        retry.setOnAction(_ -> loadHomeCatalog(CatalogRefresh.FORCE));
+        notice.getChildren().add(retry);
         catalogSurface.getChildren().setAll(notice);
     }
 
@@ -1612,7 +1625,7 @@ public final class MainWindow {
         var images = catalog.images();
         if (images.isEmpty()) {
             catalogList = null;
-            showCatalogNotice(Messages.get("gui.image.empty"), true);
+            showCatalogNotice(Messages.get("gui.image.empty"));
             return;
         }
 
@@ -1849,7 +1862,8 @@ public final class MainWindow {
             return;
         }
         state = state.withTarget(null);
-        deviceSurface.getChildren().setAll(localizedLabel("gui.progress.detectingDevices"));
+        deviceSurface.getChildren().setAll(loadingView(localizedLabel(requiresFastbootTarget()
+                ? "gui.progress.detectingFastbootDevices" : "gui.progress.detectingDevices")));
         if (requiresFastbootTarget()) {
             Task<List<FastbootDevice>> task = new Task<>() {
                 /// Loads fastboot devices outside the JavaFX application thread.
@@ -1880,6 +1894,18 @@ public final class MainWindow {
         startBackgroundTask(task, this::showStorageDevices, this::showDeviceError);
     }
 
+    /// Centers an indeterminate indicator and its current status in the page.
+    private static VBox loadingView(Label status) {
+        ProgressIndicator spinner = new ProgressIndicator(ProgressIndicator.INDETERMINATE_PROGRESS);
+        spinner.setPrefSize(32, 32);
+        spinner.setMaxSize(32, 32);
+        status.setWrapText(true);
+        VBox loading = new VBox(10, spinner, status);
+        loading.setAlignment(Pos.CENTER);
+        loading.getStyleClass().add("page-loading");
+        return loading;
+    }
+
     /// Leaves the refresh action available when enumeration fails.
     private void showDeviceError(@Nullable Throwable failure) {
         Label message = new Label(Messages.get("gui.dialog.deviceError") + ": "
@@ -1891,7 +1917,7 @@ public final class MainWindow {
     /// Displays fastboot devices in the target step.
     private void showFastbootDevices(List<FastbootDevice> devices) {
         if (devices.isEmpty()) {
-            deviceSurface.getChildren().setAll(localizedLabel("gui.dialog.noFastbootDevices.message"));
+            showDeviceNotice("gui.dialog.noFastbootDevices", "gui.dialog.noFastbootDevices.message");
         } else {
             showDeviceList(devices, MainWindow::fastbootTargetMatches, MainWindow::fastbootTargetCellContent,
                     FlashTarget::fastbootDevice);
@@ -1902,8 +1928,8 @@ public final class MainWindow {
     private void showStorageDevices(List<BlockDevice> devices) {
         var supported = supportedTargets(devices);
         if (supported.isEmpty()) {
-            deviceSurface.getChildren().setAll(localizedLabel(devices.isEmpty()
-                    ? "gui.dialog.noStorageDevices.message" : "gui.dialog.noSupportedStorageDevices.message"));
+            String key = devices.isEmpty() ? "gui.dialog.noStorageDevices" : "gui.dialog.noSupportedStorageDevices";
+            showDeviceNotice(key, key + ".message");
         } else if (requiresPartitionTargets()) {
             showPartitionStorage(supported, Objects.requireNonNull(state.image()));
         } else {
@@ -1911,38 +1937,73 @@ public final class MainWindow {
         }
     }
 
-    /// Displays a searchable device list without selecting a destination on the user's behalf.
+    /// Explains an empty device scan beside the refresh action.
+    private void showDeviceNotice(String titleKey, String detailKey) {
+        Label title = localizedLabel(titleKey);
+        title.getStyleClass().add("selection-title");
+        Label details = localizedLabel(detailKey);
+        details.getStyleClass().add("selection-detail");
+        details.setWrapText(true);
+        VBox notice = new VBox(6, title, details);
+        notice.setMaxHeight(Region.USE_PREF_SIZE);
+        notice.getStyleClass().add("target-notice");
+        deviceSurface.getChildren().setAll(notice);
+    }
+
+    /// Shows one explicit choice per device; filtering out the selected row clears the destination.
     private <T> void showDeviceList(List<T> devices, BiPredicate<T, String> matches, Function<T, Node> render,
                                     Function<T, FlashTarget> toTarget) {
-        ListView<T> list = new ListView<>();
-        list.getStyleClass().add("catalog-list-view");
-        list.setId("target-list");
-        list.setCellFactory(_ -> new ListCell<>() {
-            /// Displays one device and clears recycled rows.
-            @Override
-            protected void updateItem(@Nullable T item, boolean empty) {
-                super.updateItem(item, empty);
-                setGraphic(empty || item == null ? null : render.apply(item));
-            }
-        });
-        FilteredList<T> filtered = new FilteredList<>(FXCollections.observableArrayList(devices));
-        list.setItems(filtered);
-        TextField search = selectionSearchField();
-        search.textProperty().addListener((_, _, text) -> {
-            String query = normalizeSearchQuery(text);
-            @Nullable T selected = list.getSelectionModel().getSelectedItem();
-            if (selected != null && !matches.test(selected, query)) {
-                list.getSelectionModel().clearSelection();
-            }
-            filtered.setPredicate(item -> query.isEmpty() || matches.test(item, query));
-        });
-        list.setPlaceholder(localizedLabel("gui.search.noMatch"));
-        list.getSelectionModel().selectedItemProperty().addListener((_, _, item) ->
-                selectTarget(item == null ? null : toTarget.apply(item)));
-        VBox content = new VBox(10, search, list);
-        VBox.setVgrow(list, Priority.ALWAYS);
+        VBox rows = new VBox(4);
+        ToggleGroup group = new ToggleGroup();
+        for (T device : devices) {
+            FlashTarget target = toTarget.apply(device);
+            RadioButton choice = new RadioButton();
+            choice.setAccessibleText(targetLabel(target));
+            choice.setUserData(target);
+            choice.setToggleGroup(group);
+            choice.disableProperty().bind(choice.visibleProperty().not());
+            choice.setMinWidth(0);
+            choice.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+            choice.getStyleClass().add("target-choice");
+            Node detail = render.apply(device);
+            detail.setMouseTransparent(true);
+            StackPane.setMargin(detail, new Insets(10, 14, 10, 44));
+            StackPane row = new StackPane(choice, detail);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.visibleProperty().bind(choice.visibleProperty());
+            row.managedProperty().bind(row.visibleProperty());
+            rows.getChildren().add(row);
+        }
+        group.selectedToggleProperty().addListener((_, _, selected) ->
+                selectTarget(selected == null ? null : (FlashTarget) selected.getUserData()));
+
+        VBox content = new VBox(8);
+        if (devices.size() > 1) {
+            TextField search = selectionSearchField();
+            Label noMatch = localizedLabel("gui.search.noMatch");
+            noMatch.setVisible(false);
+            noMatch.managedProperty().bind(noMatch.visibleProperty());
+            search.textProperty().addListener((_, _, text) -> {
+                String query = normalizeSearchQuery(text);
+                boolean any = false;
+                for (int i = 0; i < devices.size(); i++) {
+                    RadioButton choice = (RadioButton) group.getToggles().get(i);
+                    boolean visible = query.isEmpty() || matches.test(devices.get(i), query);
+                    if (!visible && choice.isSelected()) {
+                        group.selectToggle(null);
+                    }
+                    choice.setVisible(visible);
+                    any |= visible;
+                }
+                noMatch.setVisible(!any);
+            });
+            content.getChildren().addAll(search, noMatch);
+        }
+        content.getChildren().add(rows);
+        content.disableProperty().bind(busy);
         deviceSurface.getChildren().setAll(content);
     }
+
 
     /// Changes only the destination, never the current page.
     private void selectTarget(@Nullable FlashTarget target) {
@@ -2017,6 +2078,7 @@ public final class MainWindow {
         conflict.setVisible(false);
         conflict.managedProperty().bind(conflict.visibleProperty());
         VBox content = new VBox(14, message, grid, conflict);
+        content.disableProperty().bind(busy);
         content.getStyleClass().add("partition-target-content");
 
         deviceSurface.getChildren().setAll(content);
@@ -2734,7 +2796,6 @@ public final class MainWindow {
             button.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("current"), entry == current);
         }
         refreshDevices.setDisable(busy.get());
-        deviceSurface.setDisable(busy.get());
         reviewButton.setDisable(!canFlash());
 
         settingsButton.setDisable(busy.get());
@@ -3251,12 +3312,7 @@ public final class MainWindow {
         String safetyText = targetSafetyLabel(target);
         String statusText = safetyText.isEmpty() ? Messages.get("gui.target.ready") : safetyText;
         Label status = statusPill(statusText, writable ? "status-supported" : "status-blocked");
-        HBox statusRow = new HBox(status);
-        statusRow.getStyleClass().add("selection-pill-row");
-
-        VBox content = new VBox(4, title, details, statusRow);
-        content.getStyleClass().add("selection-cell-content");
-        return content;
+        return deviceRow(title, details, status);
     }
 
     /// Creates rich content for one fastboot target list cell.
@@ -3273,12 +3329,16 @@ public final class MainWindow {
         details.getStyleClass().add("selection-detail");
 
         Label status = statusPill(Messages.get("gui.fastboot.ready"), "status-supported");
-        HBox statusRow = new HBox(status);
-        statusRow.getStyleClass().add("selection-pill-row");
+        return deviceRow(title, details, status);
+    }
 
-        VBox content = new VBox(4, title, details, statusRow);
-        content.getStyleClass().add("selection-cell-content");
-        return content;
+    /// Keeps the device identity and state together above its path or serial.
+    private static Node deviceRow(Label title, Label details, Label status) {
+        HBox heading = new HBox(8, title, status);
+        heading.setAlignment(Pos.CENTER_LEFT);
+        VBox row = new VBox(4, heading, details);
+        row.setMinWidth(0);
+        return row;
     }
 
     /// Creates a compact status label.

@@ -32,6 +32,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.ScrollBar;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.RadioButton;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -1306,7 +1307,8 @@ public final class MainWindowJavaFxSmokeTest {
                 var images = (ListView<?>) windowField(window, "catalogList");
                 images.getSelectionModel().selectFirst();
                 var devices = MainWindow.class.getDeclaredMethod("showStorageDevices", List.class);
-                new Scene(window.root(), 840, 560);
+                Scene scene = new Scene(window.root(), 840, 560);
+                scene.getStylesheets().add(applicationStylesheet());
                 window.root().applyCss();
                 devices.setAccessible(true);
                 devices.invoke(window, List.of(blockDevice("example", directory.resolve("target.raw"))));
@@ -1316,8 +1318,14 @@ public final class MainWindowJavaFxSmokeTest {
                 next.fire();
                 assertTrue(((Node) windowField(window, "targetPage")).isVisible());
                 assertTrue(review.isDisabled());
-                var targets = (ListView<?>) window.root().lookup("#target-list");
-                targets.getSelectionModel().selectFirst();
+                window.root().applyCss();
+                window.root().layout();
+                var choice = (RadioButton) window.root().lookup(".target-choice");
+                Node surface = (Node) windowField(window, "deviceSurface");
+                assertNull(surface.lookup(".selection-search"));
+                assertTrue(choice.getLayoutBounds().getHeight() < scene.getHeight() / 3);
+                assertFalse(choice.isSelected());
+                choice.fire();
                 assertFalse(review.isDisabled());
                 review.fire();
                 assertTrue(((Node) windowField(window, "reviewPage")).isVisible());
@@ -1325,18 +1333,87 @@ public final class MainWindowJavaFxSmokeTest {
                 assertFalse(flash.isDisabled());
                 var steps = (List<?>) windowField(window, "stepButtons");
                 ((Button) steps.get(1)).fire();
-                assertSame(targets, window.root().lookup("#target-list"));
-                assertEquals(0, targets.getSelectionModel().getSelectedIndex());
+                assertSame(choice, window.root().lookup(".target-choice"));
+                assertTrue(choice.isSelected());
+                devices.invoke(window, List.of(blockDevice("a", directory.resolve("a.raw")),
+                        blockDevice("b", directory.resolve("b.raw"))));
+                ((RadioButton) surface.lookup(".target-choice")).fire();
+                TextField search = (TextField) surface.lookup(".selection-search");
+                search.setText("missing-device");
+                assertTrue(review.isDisabled());
+                search.clear();
+                assertTrue(review.isDisabled());
                 ((Button) steps.getFirst()).fire();
                 assertEquals(0, images.getSelectionModel().getSelectedIndex());
                 images.getSelectionModel().select(1);
                 assertTrue(review.isDisabled());
-                assertNull(window.root().lookup("#target-list"));
+                assertNull(window.root().lookup(".target-choice"));
             } finally {
                 window.shutdown();
             }
             return null;
         });
+    }
+
+    /// Scanning and scrolling the results never move the forward action away from its image-page position.
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 32})
+    public void keepsNextFixedDuringDeviceScan(int count, @TempDir Path directory) throws Exception {
+        var base = testServices(directory);
+        var devices = java.util.stream.IntStream.range(0, count)
+                .mapToObj(i -> blockDevice("device-" + i, directory.resolve(i + ".raw"))).toList();
+        var services = new AppServices(base.directories(), base.repository(), base.images(),
+                () -> devices, base.fastboot(), base.flash());
+        MainWindow window = runOnJavaFxThread(() -> new MainWindow(services));
+        CountDownLatch finished = new CountDownLatch(1);
+        try {
+            var expected = runOnJavaFxThread(() -> {
+                Scene scene = new Scene(window.root(), 840, 560);
+                scene.getStylesheets().add(applicationStylesheet());
+                window.showHomeCatalog(new MainWindow.CatalogLoadResult(manyImages(), Map.of()));
+                ((ListView<?>) windowField(window, "catalogList")).getSelectionModel().selectFirst();
+                window.root().applyCss();
+                window.root().layout();
+                Button next = (Button) windowField(window, "storageButton");
+                var bounds = next.localToScene(next.getLayoutBounds());
+                windowBusy(window).addListener((_, _, busy) -> {
+                    if (!busy) finished.countDown();
+                });
+                next.fire();
+                window.root().applyCss();
+                window.root().layout();
+                var spinner = assertInstanceOf(javafx.scene.control.ProgressIndicator.class,
+                        window.root().lookup(".device-scroll .progress-indicator"));
+                assertTrue(spinner.isIndeterminate());
+                assertFalse(spinner.isDisabled());
+                Button review = (Button) windowField(window, "reviewButton");
+                assertEquals(bounds, review.localToScene(review.getLayoutBounds()));
+                assertTrue(review.isDisabled());
+                return bounds;
+            });
+            assertTrue(finished.await(FX_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            runOnJavaFxThread(() -> {
+                window.root().applyCss();
+                window.root().layout();
+                var scroll = (javafx.scene.control.ScrollPane) window.root().lookup(".device-scroll");
+                assertNull(scroll.lookup(".progress-indicator"));
+                assertEquals(count, scroll.getContent().lookupAll(".target-choice").size());
+                if (count == 32) {
+                    assertTrue(scroll.getContent().getLayoutBounds().getHeight() > scroll.getViewportBounds().getHeight());
+                    scroll.setVvalue(scroll.getVmax());
+                    window.root().layout();
+                }
+                Button review = (Button) windowField(window, "reviewButton");
+                assertEquals(expected, review.localToScene(review.getLayoutBounds()));
+                assertTrue(review.isDisabled());
+                return null;
+            });
+        } finally {
+            runOnJavaFxThread(() -> {
+                window.shutdown();
+                return null;
+            });
+        }
     }
 
     /// Widening the sidebar gives a long image name more space without obscuring the catalog.
