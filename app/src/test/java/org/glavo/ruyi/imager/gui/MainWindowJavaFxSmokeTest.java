@@ -1317,6 +1317,9 @@ public final class MainWindowJavaFxSmokeTest {
                 var flash = (Button) windowField(window, "flashButton");
                 next.fire();
                 assertTrue(((Node) windowField(window, "targetPage")).isVisible());
+                Node targetBody = (Node) windowField(window, "targetBody");
+                boolean reducedMotion = Platform.getPreferences().isReducedMotion();
+                assertEquals(reducedMotion ? 0 : 8, targetBody.getTranslateX());
                 assertTrue(review.isDisabled());
                 window.root().applyCss();
                 window.root().layout();
@@ -1329,6 +1332,8 @@ public final class MainWindowJavaFxSmokeTest {
                 assertFalse(review.isDisabled());
                 var actionBounds = review.localToScene(review.getLayoutBounds());
                 review.fire();
+                assertEquals(0, targetBody.getTranslateX());
+                assertEquals(1, targetBody.getOpacity());
                 window.root().applyCss();
                 window.root().layout();
                 assertTrue(((Node) windowField(window, "reviewPage")).isVisible());
@@ -1345,6 +1350,7 @@ public final class MainWindowJavaFxSmokeTest {
                 Button backToTarget = (Button) reviewPage.lookup(".header-button");
                 assertEquals(Messages.get("gui.wizard.back"), backToTarget.getText());
                 backToTarget.fire();
+                assertEquals(reducedMotion ? 0 : -8, targetBody.getTranslateX());
                 assertSame(choice, window.root().lookup(".target-choice"));
                 assertTrue(choice.isSelected());
                 review.fire();

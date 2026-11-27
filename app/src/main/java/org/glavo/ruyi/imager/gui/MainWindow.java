@@ -4,7 +4,9 @@
 package org.glavo.ruyi.imager.gui;
 
 import javafx.animation.Animation;
+import javafx.animation.Interpolator;
 import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
@@ -224,6 +226,14 @@ public final class MainWindow {
     private final VBox targetPage = new VBox(12);
     /// Destructive-operation review, or the result after writing.
     private final VBox reviewPage = new VBox(16);
+    /// Target page content above the stationary navigation bar.
+    private final VBox targetBody = new VBox(12);
+    /// Review content above the stationary warning and write controls.
+    private final VBox reviewBody = new VBox(16);
+    /// Entrance animation shared by explicit wizard navigation.
+    private final Timeline stepTransition = new Timeline();
+    /// Body to restore if another navigation interrupts its entrance.
+    private @Nullable Node transitioningBody;
     /// Step indicators, in navigation order.
     private final List<Button> stepButtons = new ArrayList<>();
     /// Advances from target selection to review without writing.
@@ -704,7 +714,10 @@ public final class MainWindow {
         deviceSurface.setMinHeight(Region.USE_PREF_SIZE);
         ScrollPane devices = wizardPageScroll(deviceSurface);
         devices.getStyleClass().add("device-scroll");
-        targetPage.getChildren().setAll(targetHeader, devices, wizardActions(backButton(WizardStep.IMAGE), reviewButton));
+        VBox.setVgrow(targetBody, Priority.ALWAYS);
+        VBox.setVgrow(reviewBody, Priority.ALWAYS);
+        targetBody.getChildren().setAll(targetHeader, devices);
+        targetPage.getChildren().setAll(targetBody, wizardActions(backButton(WizardStep.IMAGE), reviewButton));
         reviewPage.setAlignment(Pos.TOP_LEFT);
 
         VBox rail = new VBox(2,
@@ -797,14 +810,44 @@ public final class MainWindow {
                 || destination == WizardStep.REVIEW && (step != WizardStep.TARGET || !canFlash())) {
             return;
         }
+        boolean forward = destination.ordinal() > step.ordinal();
+        finishStepTransition();
         step = destination;
         showingResult = false;
         if (step == WizardStep.REVIEW) {
             showWriteReview();
         }
         refreshState();
+        if (!Platform.getPreferences().isReducedMotion()) {
+            animateStepEntrance(switch (step) {
+                case IMAGE -> catalogSurface;
+                case TARGET -> targetBody;
+                case REVIEW -> reviewBody;
+            }, forward);
+        }
         if (step == WizardStep.TARGET && deviceSurface.getChildren().isEmpty()) {
             chooseStorage();
+        }
+    }
+
+    /// Reveals only the incoming body; layout and navigation stay at their final positions.
+    private void animateStepEntrance(Node body, boolean forward) {
+        transitioningBody = body;
+        body.setTranslateX(forward ? 8 : -8);
+        body.setOpacity(0);
+        stepTransition.getKeyFrames().setAll(new KeyFrame(javafx.util.Duration.millis(150),
+                new KeyValue(body.translateXProperty(), 0, Interpolator.EASE_OUT),
+                new KeyValue(body.opacityProperty(), 1, Interpolator.EASE_OUT)));
+        stepTransition.playFromStart();
+    }
+
+    /// Leaves the previous body ready to display again, even between animation pulses.
+    private void finishStepTransition() {
+        stepTransition.stop();
+        if (transitioningBody != null) {
+            transitioningBody.setTranslateX(0);
+            transitioningBody.setOpacity(1);
+            transitioningBody = null;
         }
     }
 
@@ -822,7 +865,8 @@ public final class MainWindow {
         writeActions.setAlignment(Pos.CENTER_RIGHT);
         VBox footer = new VBox(8, warning, wizardActions(backButton(WizardStep.TARGET), writeActions));
         footer.getStyleClass().add("write-review-footer");
-        reviewPage.getChildren().setAll(title, wizardPageScroll(flashConfirmationContent(target)), footer);
+        reviewBody.getChildren().setAll(title, wizardPageScroll(flashConfirmationContent(target)));
+        reviewPage.getChildren().setAll(reviewBody, footer);
     }
 
 
@@ -2520,6 +2564,7 @@ public final class MainWindow {
     /// This method must be called on the JavaFX application thread.
     public void shutdown() {
         closing = true;
+        finishStepTransition();
         @Nullable Task<CatalogLoadResult> loading = catalogTask.get();
         if (loading != null) {
             catalogTask.set(null);
