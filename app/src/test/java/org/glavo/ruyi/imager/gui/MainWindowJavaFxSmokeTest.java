@@ -34,8 +34,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TreeItem;
-import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
@@ -188,7 +186,7 @@ public final class MainWindowJavaFxSmokeTest {
                 assertFalse(download.isVisible());
                 assertFalse(download.isManaged());
                 window.showHomeCatalog(new MainWindow.CatalogLoadResult(List.of(image), Map.of()));
-                assertNull(((TreeView<?>) windowField(window, "catalogTree")).getSelectionModel().getSelectedItem());
+                assertNull(((ListView<?>) windowField(window, "catalogList")).getSelectionModel().getSelectedItem());
                 for (String property : List.of("localImage", "target")) {
                     var getter = stateClass.getDeclaredMethod(property);
                     getter.setAccessible(true);
@@ -260,8 +258,8 @@ public final class MainWindowJavaFxSmokeTest {
             ImageEntry unassigned = new ImageEntry("test", "board-image", "other", "1.0.0", null,
                     "board-image/other(1.0.0)", "Other image", "PLCT", "", "generic", "dd-v1",
                     Map.of("disk", "other.img"), List.of(), StrategySupport.SUPPORTED);
-            TreeView<MainWindow.OperatingSystemTreeNode> tree = MainWindow.selectionTreeView();
-            VBox content = (VBox) MainWindow.operatingSystemSelectionContent("Images", tree,
+            ListView<ImageEntry> list = MainWindow.catalogListView();
+            VBox content = (VBox) MainWindow.operatingSystemSelectionContent("Images", list,
                     List.of(shared, alternate, unassigned), shared, _ -> {});
             Scene scene = new Scene(content);
             scene.getStylesheets().add(applicationStylesheet());
@@ -273,44 +271,41 @@ public final class MainWindowJavaFxSmokeTest {
             MFXComboBox<MainWindow.FilterChoice> filter = (MFXComboBox<MainWindow.FilterChoice>) content.lookup("#image-supplier-filter");
             @SuppressWarnings("unchecked")
             MFXComboBox<MainWindow.FilterChoice> variants = (MFXComboBox<MainWindow.FilterChoice>) content.lookup("#image-variant-filter");
-            assertEquals(3, tree.getRoot().getChildren().stream().mapToInt(group -> group.getChildren().size()).sum());
+            assertEquals(3, list.getItems().size());
             boards.selectItem(new MainWindow.FilterChoice(""));
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("PLCT")), filter.getItems());
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("generic")), variants.getItems());
-            assertSame(unassigned, tree.getRoot().getChildren().getFirst().getChildren().getFirst().getValue().image());
+            assertSame(unassigned, list.getItems().getFirst());
             boards.selectFirst();
             TextField search = (TextField) content.lookup(".selection-search");
             search.setText("board-b");
-            assertEquals(1, tree.getRoot().getChildren().stream().mapToInt(group -> group.getChildren().size()).sum());
+            assertEquals(1, list.getItems().size());
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("board-b")), boards.getItems());
-            var match = tree.getRoot().getChildren().getFirst().getChildren().getFirst();
-            assertSame(shared, match.getValue().image());
-            tree.getSelectionModel().select(match);
+            var match = list.getItems().getFirst();
+            assertSame(shared, match);
+            list.getSelectionModel().select(match);
             search.setText("");
             boards.selectItem(new MainWindow.FilterChoice("board-a"));
-            assertSame(shared, MainWindow.selectedTreeImage(tree));
+            assertSame(shared, list.getSelectionModel().getSelectedItem());
             search.setText("board-b");
-            assertTrue(tree.getRoot().getChildren().isEmpty());
+            assertTrue(list.getItems().isEmpty());
             search.setText("");
             filter.selectItem(new MainWindow.FilterChoice("PLCT"));
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("sd")), variants.getItems());
-            assertNull(MainWindow.selectedTreeImage(tree));
-            assertEquals(1, tree.getRoot().getChildren().size());
-            assertEquals(1, tree.getRoot().getChildren().getFirst().getChildren().size());
-            assertSame(alternate, tree.getRoot().getChildren().getFirst().getChildren().getFirst().getValue().image());
-            tree.getSelectionModel().select(tree.getRoot().getChildren().getFirst().getChildren().getFirst());
+            assertNull(list.getSelectionModel().getSelectedItem());
+            assertEquals(List.of(alternate), list.getItems());
+            list.getSelectionModel().selectFirst();
             CheckBox flashable = (CheckBox) content.lookup(".check-box");
             flashable.setSelected(true);
-            assertTrue(tree.getRoot().getChildren().isEmpty());
-            assertNull(MainWindow.selectedTreeImage(tree));
+            assertTrue(list.getItems().isEmpty());
+            assertNull(list.getSelectionModel().getSelectedItem());
             assertEquals("board-a", boards.getSelectedItem().value());
             assertEquals("PLCT", filter.getSelectedItem().value());
             assertEquals(List.of(new MainWindow.FilterChoice(null)), variants.getItems());
             flashable.setSelected(false);
             filter.selectFirst();
-            assertNull(MainWindow.selectedTreeImage(tree));
-            assertEquals(2, tree.getRoot().getChildren().stream()
-                    .mapToInt(category -> category.getChildren().size()).sum());
+            assertNull(list.getSelectionModel().getSelectedItem());
+            assertEquals(2, list.getItems().size());
             boards.selectFirst();
             variants.selectItem(new MainWindow.FilterChoice("emmc"));
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("board-a")), boards.getItems());
@@ -495,11 +490,11 @@ public final class MainWindowJavaFxSmokeTest {
         }
     }
 
-    /// Verifies that the operating-system tree filters images and never treats a category as a selection.
+    /// Verifies that the image list filters results without implicitly selecting an image.
     ///
     /// @throws Exception when JavaFX execution fails.
     @Test
-    public void filtersAndSelectsOperatingSystemTree() throws Exception {
+    public void filtersAndSelectsOperatingSystemList() throws Exception {
         runOnJavaFxThread(() -> {
             Locale originalLocale = Messages.locale();
             Messages.setLocale(Locale.ENGLISH);
@@ -517,52 +512,30 @@ public final class MainWindowJavaFxSmokeTest {
                         "dd-v1",
                         Map.of("disk", "ubuntu.raw"));
 
-                TreeView<MainWindow.OperatingSystemTreeNode> treeView = MainWindow.selectionTreeView();
-                Node content = MainWindow.operatingSystemSelectionContent("Choose OS", treeView, List.of(revyos, ubuntu), revyos, _ -> {});
+                ListView<ImageEntry> listView = MainWindow.catalogListView();
+                Node content = MainWindow.operatingSystemSelectionContent("Choose OS", listView, List.of(revyos, ubuntu), revyos, _ -> {});
                 VBox contentBox = assertInstanceOf(VBox.class, content);
                 HBox headerRow = assertInstanceOf(HBox.class, contentBox.getChildren().get(0));
                 TextField searchField = assertInstanceOf(
                         TextField.class,
                         headerRow.getChildren().get(headerRow.getChildren().size() - 1));
 
-                assertEquals(revyos, MainWindow.selectedTreeImage(treeView));
+                assertEquals(revyos, listView.getSelectionModel().getSelectedItem());
 
                 searchField.setText("ubuntu");
-                TreeItem<MainWindow.OperatingSystemTreeNode> root = treeView.getRoot();
-                assertNotNull(root);
-                assertEquals(1, root.getChildren().size());
-                assertEquals("Ubuntu", root.getChildren().getFirst().getValue().name());
+                assertEquals(List.of(ubuntu), listView.getItems());
 
                 // Filtering must not select anything by itself.
-                assertNull(treeView.getSelectionModel().getSelectedItem());
-                assertNull(MainWindow.selectedTreeImage(treeView));
+                assertNull(listView.getSelectionModel().getSelectedItem());
 
                 // Re-filtering must not bring back the image the dialog opened with.
                 searchField.setText("revyos");
-                assertNull(treeView.getSelectionModel().getSelectedItem());
-                assertNull(MainWindow.selectedTreeImage(treeView));
+                assertNull(listView.getSelectionModel().getSelectedItem());
 
-                // A category is not a choice, so selecting one keeps the dialog unconfirmable.
-                searchField.setText("");
-                root = treeView.getRoot();
-                assertNotNull(root);
-                @Nullable TreeItem<MainWindow.OperatingSystemTreeNode> ubuntuCategory = null;
-                for (TreeItem<MainWindow.OperatingSystemTreeNode> categoryItem : root.getChildren()) {
-                    if ("Ubuntu".equals(categoryItem.getValue().name())) {
-                        ubuntuCategory = categoryItem;
-                        break;
-                    }
-                }
-                assertNotNull(ubuntuCategory);
-
-                treeView.getSelectionModel().select(ubuntuCategory);
-                assertNull(MainWindow.selectedTreeImage(treeView));
-
-                TreeItem<MainWindow.OperatingSystemTreeNode> imageItem = ubuntuCategory.getChildren().getFirst();
-                treeView.getSelectionModel().select(imageItem);
-                @Nullable ImageEntry selected = MainWindow.selectedTreeImage(treeView);
-                assertNotNull(selected);
-                assertEquals(ubuntu.atom(), selected.atom());
+                searchField.clear();
+                assertEquals(List.of(revyos, ubuntu), listView.getItems());
+                listView.getSelectionModel().select(ubuntu);
+                assertSame(ubuntu, listView.getSelectionModel().getSelectedItem());
             } finally {
                 Messages.setLocale(originalLocale);
             }
@@ -596,7 +569,7 @@ public final class MainWindowJavaFxSmokeTest {
         });
     }
 
-    /// Verifies that the confirm state follows the current selection of a list and of a tree.
+    /// Verifies that the confirm state follows the current selection of a list.
     ///
     /// @throws Exception when JavaFX execution fails.
     @Test
@@ -612,21 +585,6 @@ public final class MainWindowJavaFxSmokeTest {
 
             listView.getSelectionModel().clearSelection();
             assertFalse(listConfirm.get());
-
-            TreeView<MainWindow.OperatingSystemTreeNode> treeView = MainWindow.selectionTreeView();
-            BooleanBinding treeConfirm = MainWindow.selectionCanConfirm(treeView);
-            assertFalse(treeConfirm.get());
-
-            MainWindow.operatingSystemSelectionContent("Choose OS", treeView, manyImages(), null, _ -> {});
-            assertNull(treeView.getSelectionModel().getSelectedItem());
-            assertFalse(treeConfirm.get());
-
-            TreeItem<MainWindow.OperatingSystemTreeNode> category = treeView.getRoot().getChildren().getFirst();
-            treeView.getSelectionModel().select(category);
-            assertFalse(treeConfirm.get());
-
-            treeView.getSelectionModel().select(category.getChildren().getFirst());
-            assertTrue(treeConfirm.get());
             return null;
         });
     }
@@ -749,9 +707,9 @@ public final class MainWindowJavaFxSmokeTest {
         runOnJavaFxThread(() -> {
             var images = manyImages();
             var selected = images.getFirst();
-            var tree = MainWindow.<MainWindow.OperatingSystemTreeNode>selectionTreeView();
+            var list = MainWindow.catalogListView();
             var changes = new ArrayList<@Nullable ImageEntry>();
-            Node browser = MainWindow.operatingSystemSelectionContent("Catalog", tree, images, selected, changes::add);
+            Node browser = MainWindow.operatingSystemSelectionContent("Catalog", list, images, selected, changes::add);
             Button reset = (Button) browser.lookup("#catalog-reset-filters");
             TextField search = (TextField) browser.lookup(".selection-search");
             CheckBox flashable = (CheckBox) browser.lookup(".catalog-flashable-filter");
@@ -767,38 +725,37 @@ public final class MainWindowJavaFxSmokeTest {
             assertTrue(search.getText().isEmpty());
             assertFalse(flashable.isSelected());
             menus.forEach(menu -> assertEquals(new MainWindow.FilterChoice(null), menu.getSelectedItem()));
-            assertSame(selected, MainWindow.selectedTreeImage(tree));
+            assertSame(selected, list.getSelectionModel().getSelectedItem());
             assertTrue(changes.isEmpty());
 
             search.setText("no-such-image");
             assertFalse(reset.isDisabled());
             reset.fire();
-            assertNull(MainWindow.selectedTreeImage(tree));
+            assertNull(list.getSelectionModel().getSelectedItem());
             assertEquals(1, changes.size());
             assertNull(changes.getFirst());
-            assertEquals(images.size(), tree.getRoot().getChildren().stream()
-                    .mapToInt(category -> category.getChildren().size()).sum());
+            assertEquals(images, list.getItems());
             return null;
         });
     }
 
-    /// Rebuilding a filtered tree cannot activate a neighboring image or clear a still-visible selection.
+    /// Rebuilding a filtered list cannot activate a neighboring image or clear a still-visible selection.
     @Test
     public void catalogFilterReportsOnlyEffectiveSelectionChanges() throws Exception {
         runOnJavaFxThread(() -> {
             var images = manyImages();
-            var tree = MainWindow.<MainWindow.OperatingSystemTreeNode>selectionTreeView();
+            var list = MainWindow.catalogListView();
             var changes = new java.util.ArrayList<@Nullable ImageEntry>();
-            Node browser = MainWindow.operatingSystemSelectionContent("Catalog", tree, images, null, changes::add);
-            tree.getSelectionModel().select(tree.getRoot().getChildren().getFirst().getChildren().getFirst());
+            Node browser = MainWindow.operatingSystemSelectionContent("Catalog", list, images, null, changes::add);
+            list.getSelectionModel().select(list.getItems().getFirst());
             assertEquals(1, changes.size());
-            var selected = MainWindow.selectedTreeImage(tree);
+            var selected = list.getSelectionModel().getSelectedItem();
             TextField search = (TextField) browser.lookup(".selection-search");
             search.setText("ubuntu");
-            assertSame(selected, MainWindow.selectedTreeImage(tree));
+            assertSame(selected, list.getSelectionModel().getSelectedItem());
             assertEquals(1, changes.size());
             search.setText("no-such-board");
-            assertNull(MainWindow.selectedTreeImage(tree));
+            assertNull(list.getSelectionModel().getSelectedItem());
             assertEquals(2, changes.size());
             assertNull(changes.getLast());
             return null;
@@ -821,10 +778,10 @@ public final class MainWindowJavaFxSmokeTest {
                         "dd-v1",
                         Map.of("disk", "revyos.raw"));
 
-                TreeView<MainWindow.OperatingSystemTreeNode> treeView = MainWindow.selectionTreeView();
+                ListView<ImageEntry> listView = MainWindow.catalogListView();
                 Node content = MainWindow.operatingSystemSelectionContent(
                         "Choose OS",
-                        treeView,
+                        listView,
                         List.of(revyos),
                         revyos, _ -> {});
                 VBox contentBox = assertInstanceOf(VBox.class, content);
@@ -837,13 +794,13 @@ public final class MainWindowJavaFxSmokeTest {
                 assertEquals(2, selectionArea.getChildren().size());
                 VBox emptyHint = assertInstanceOf(VBox.class, selectionArea.getChildren().get(1));
 
-                BooleanBinding canConfirm = MainWindow.selectionCanConfirm(treeView);
+                BooleanBinding canConfirm = MainWindow.selectionCanConfirm(listView);
                 assertTrue(canConfirm.get());
                 assertFalse(emptyHint.isVisible());
 
                 searchField.setText("no-such-image");
 
-                assertNull(MainWindow.selectedTreeImage(treeView));
+                assertNull(listView.getSelectionModel().getSelectedItem());
                 assertFalse(canConfirm.get());
                 assertTrue(emptyHint.isVisible());
             } finally {
@@ -877,14 +834,14 @@ public final class MainWindowJavaFxSmokeTest {
         });
     }
 
-    /// Verifies that the operating-system tree keeps a visible vertical scrollbar.
+    /// Verifies that the operating-system list keeps a visible vertical scrollbar.
     ///
     /// @throws Exception when JavaFX execution fails.
     @Test
-    public void showsOperatingSystemTreeScrollbar() throws Exception {
+    public void showsOperatingSystemListScrollbar() throws Exception {
         runOnJavaFxThread(() -> {
-            TreeView<MainWindow.OperatingSystemTreeNode> treeView = MainWindow.selectionTreeView();
-            Node content = MainWindow.operatingSystemSelectionContent("Choose OS", treeView, manyImages(), null, _ -> {});
+            ListView<ImageEntry> listView = MainWindow.catalogListView();
+            Node content = MainWindow.operatingSystemSelectionContent("Choose OS", listView, manyImages(), null, _ -> {});
             Parent parent = assertInstanceOf(Parent.class, content);
             Scene scene = new Scene(parent, 800, 400);
             parent.resize(800, 400);
@@ -894,10 +851,10 @@ public final class MainWindowJavaFxSmokeTest {
 
             parent.applyCss();
             parent.layout();
-            treeView.applyCss();
-            treeView.layout();
+            listView.applyCss();
+            listView.layout();
 
-            @Nullable ScrollBar verticalScrollBar = verticalScrollBar(treeView);
+            @Nullable ScrollBar verticalScrollBar = verticalScrollBar(listView);
             assertNotNull(verticalScrollBar);
             assertTrue(verticalScrollBar.prefWidth(-1.0) > 0.0);
             assertTrue(verticalScrollBar.isVisible());
@@ -1383,8 +1340,8 @@ public final class MainWindowJavaFxSmokeTest {
                 assertTrue(local.isVisible());
                 assertAbove(catalog, local);
                 assertFalse(download.isManaged());
-                var tree = (TreeView<?>) windowField(window, "catalogTree");
-                tree.getSelectionModel().select(1);
+                var list = (ListView<?>) windowField(window, "catalogList");
+                list.getSelectionModel().selectFirst();
                 window.root().layout();
                 assertTrue(download.isVisible());
                 assertTrue(download.isManaged());
@@ -1393,7 +1350,7 @@ public final class MainWindowJavaFxSmokeTest {
                 assertTrue(download.localToScene(download.getLayoutBounds()).getMaxX()
                         < storage.localToScene(storage.getLayoutBounds()).getMinX());
                 assertTrue(flash.localToScene(flash.getLayoutBounds()).getMaxX() <= scene.getWidth());
-                tree.getSelectionModel().clearSelection();
+                list.getSelectionModel().clearSelection();
                 assertFalse(download.isVisible());
                 assertFalse(download.isManaged());
                 String detail = "Writing https://example.invalid/" + "long-image-directory/".repeat(20) + "root.img";
@@ -1996,12 +1953,12 @@ public final class MainWindowJavaFxSmokeTest {
         return selector;
     }
 
-    /// Finds the vertical scrollbar inside a tree view.
+    /// Finds the vertical scrollbar inside a list view.
     ///
-    /// @param treeView tree view.
+    /// @param listView list view.
     /// @return vertical scrollbar, or null when no scrollbar exists.
-    private static @Nullable ScrollBar verticalScrollBar(TreeView<?> treeView) {
-        Set<Node> scrollBars = treeView.lookupAll(".scroll-bar");
+    private static @Nullable ScrollBar verticalScrollBar(ListView<?> listView) {
+        Set<Node> scrollBars = listView.lookupAll(".scroll-bar");
         for (Node node : scrollBars) {
             if (node instanceof ScrollBar scrollBar && scrollBar.getOrientation() == Orientation.VERTICAL) {
                 return scrollBar;
@@ -2018,7 +1975,7 @@ public final class MainWindowJavaFxSmokeTest {
         return stylesheet == null ? null : stylesheet.toExternalForm();
     }
 
-    /// Creates enough image entries to require scrolling in the operating-system tree.
+    /// Creates enough image entries to require scrolling in the operating-system list.
     ///
     /// @return image list.
     private static @Unmodifiable List<ImageEntry> manyImages() {

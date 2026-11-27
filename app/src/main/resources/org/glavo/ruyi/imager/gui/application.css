@@ -343,7 +343,7 @@
     -fx-effect: null;
 }
 
-.selection-tree-view {
+.catalog-list-view {
     -fx-background-color: #ffffff;
     -fx-background-radius: 8;
     -fx-border-color: #e5e7eb;
@@ -378,77 +378,77 @@
     -fx-padding: 5 0.5 5 0.5;
 }
 
-.selection-tree-view > .virtual-flow > .corner {
+.catalog-list-view > .virtual-flow > .corner {
     -fx-background-color: transparent;
 }
 
-.selection-tree-view > .virtual-flow > .scroll-bar .decrement-arrow,
-.selection-tree-view > .virtual-flow > .scroll-bar .increment-arrow,
-.selection-tree-view > .virtual-flow > .scroll-bar .decrement-button,
-.selection-tree-view > .virtual-flow > .scroll-bar .increment-button {
+.catalog-list-view > .virtual-flow > .scroll-bar .decrement-arrow,
+.catalog-list-view > .virtual-flow > .scroll-bar .increment-arrow,
+.catalog-list-view > .virtual-flow > .scroll-bar .decrement-button,
+.catalog-list-view > .virtual-flow > .scroll-bar .increment-button {
     -fx-pref-width: 0;
     -fx-pref-height: 0;
 }
 
-.selection-tree-view .scroll-bar:horizontal .increment-button,
-.selection-tree-view .scroll-bar:horizontal .decrement-button {
+.catalog-list-view .scroll-bar:horizontal .increment-button,
+.catalog-list-view .scroll-bar:horizontal .decrement-button {
     -fx-background-color: transparent;
     -fx-background-radius: 0;
     -fx-padding: 0 0 10 0;
 }
 
-.selection-tree-view .scroll-bar:vertical .increment-button,
-.selection-tree-view .scroll-bar:vertical .decrement-button {
+.catalog-list-view .scroll-bar:vertical .increment-button,
+.catalog-list-view .scroll-bar:vertical .decrement-button {
     -fx-background-color: transparent;
     -fx-background-radius: 0;
     -fx-padding: 0 10 0 0;
 }
 
-.selection-tree-view .scroll-bar .increment-arrow,
-.selection-tree-view .scroll-bar .decrement-arrow {
+.catalog-list-view .scroll-bar .increment-arrow,
+.catalog-list-view .scroll-bar .decrement-arrow {
     -fx-shape: " ";
     -fx-padding: 0.15em 0;
 }
 
-.selection-tree-view .scroll-bar:horizontal .increment-arrow,
-.selection-tree-view .scroll-bar:horizontal .decrement-arrow,
-.selection-tree-view .scroll-bar:vertical .increment-arrow,
-.selection-tree-view .scroll-bar:vertical .decrement-arrow {
+.catalog-list-view .scroll-bar:horizontal .increment-arrow,
+.catalog-list-view .scroll-bar:horizontal .decrement-arrow,
+.catalog-list-view .scroll-bar:vertical .increment-arrow,
+.catalog-list-view .scroll-bar:vertical .decrement-arrow {
     -fx-shape: " ";
     -fx-padding: 0 0.05em;
 }
 
-.selection-tree-view .scroll-bar:horizontal .track,
-.selection-tree-view .scroll-bar:vertical .track {
+.catalog-list-view .scroll-bar:horizontal .track,
+.catalog-list-view .scroll-bar:vertical .track {
     -fx-background-color: -mfx-track-color;
     -fx-border-color: transparent;
     -fx-background-radius: 2em;
     -fx-border-radius: 2em;
 }
 
-.selection-tree-view .scroll-bar:vertical {
+.catalog-list-view .scroll-bar:vertical {
     -fx-background-color: transparent;
     -fx-pref-width: 12;
     -fx-pref-height: 12;
     -fx-padding: 5 0.5 5 0.5;
 }
 
-.selection-tree-view .scroll-bar:horizontal {
+.catalog-list-view .scroll-bar:horizontal {
     -fx-background-color: transparent;
     -fx-pref-width: 12;
     -fx-pref-height: 12;
     -fx-padding: 0.5 5 0.5 5;
 }
 
-.selection-tree-view .scroll-bar:horizontal .thumb,
-.selection-tree-view .scroll-bar:vertical .thumb {
+.catalog-list-view .scroll-bar:horizontal .thumb,
+.catalog-list-view .scroll-bar:vertical .thumb {
     -fx-background-color: -mfx-thumb-color;
     -fx-background-insets: 2, 0, 0;
     -fx-background-radius: 2em;
 }
 
-.selection-tree-view .scroll-bar:horizontal .thumb:hover,
-.selection-tree-view .scroll-bar:vertical .thumb:hover {
+.catalog-list-view .scroll-bar:horizontal .thumb:hover,
+.catalog-list-view .scroll-bar:vertical .thumb:hover {
     -fx-background-color: -mfx-thumb-hover-color;
     -fx-background-insets: 1.5, 0, 0;
     -fx-background-radius: 2em;
@@ -485,7 +485,7 @@
     -fx-cursor: hand;
 }
 
-.selection-tree-view .tree-cell {
+.catalog-list-view .list-cell {
     -fx-background-color: #ffffff;
     -fx-background-radius: 6;
     -fx-padding: 8 10;
@@ -493,7 +493,7 @@
 }
 
 .selection-list-view .list-cell:empty,
-.selection-tree-view .tree-cell:empty {
+.catalog-list-view .list-cell:empty {
     -fx-cursor: default;
 }
 
@@ -502,45 +502,30 @@
     -fx-text-fill: -ruyi-primary;
 }
 
-.selection-tree-view .tree-cell:selected {
+.catalog-list-view .list-cell:selected {
     -fx-background-color: -ruyi-primary-selected;
     -fx-text-fill: -ruyi-primary;
 }
 
-.selection-tree-view .tree-cell.os-category-tree-cell {
-    -fx-font-size: 13px;
-    -fx-font-weight: 800;
-    -fx-text-fill: #394756;
-}
-
-.selection-tree-view .tree-cell > .tree-disclosure-node > .arrow {
-    -fx-background-color: #394756;
-}
-
-.selection-tree-view .tree-cell:selected > .tree-disclosure-node > .arrow {
-    -fx-background-color: -ruyi-primary;
-}
-
 .selection-list-view .list-cell.unsupported-image-cell,
 .selection-list-view .list-cell.blocked-target-cell,
-.selection-tree-view .tree-cell.unsupported-image-cell {
+.catalog-list-view .list-cell.unsupported-image-cell {
     -fx-background-color: #fff7f0;
 }
 
 .selection-list-view .list-cell.flashable-image-cell,
 .selection-list-view .list-cell.safe-target-cell,
-.selection-tree-view .tree-cell.flashable-image-cell {
+.catalog-list-view .list-cell.flashable-image-cell {
     -fx-background-color: #ffffff;
 }
 
 .selection-list-view .list-cell.unsupported-image-cell:selected,
 .selection-list-view .list-cell.blocked-target-cell:selected,
-.selection-tree-view .tree-cell.unsupported-image-cell:selected {
+.catalog-list-view .list-cell.unsupported-image-cell:selected {
     -fx-background-color: #ffe5d6;
 }
 
-.selection-tree-view .tree-cell.flashable-image-cell:selected,
-.selection-tree-view .tree-cell.os-category-tree-cell:selected {
+.catalog-list-view .list-cell.flashable-image-cell:selected {
     -fx-background-color: -ruyi-primary-selected;
     -fx-text-fill: -ruyi-primary;
 }

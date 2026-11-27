@@ -31,13 +31,11 @@ import javafx.scene.control.Cell;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Control;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
-import javafx.scene.control.TreeCell;
-import javafx.scene.control.TreeItem;
-import javafx.scene.control.TreeView;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
@@ -111,7 +109,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -152,28 +149,6 @@ public final class MainWindow {
 
     /// Binary size units used by storage device summaries.
     private static final @Unmodifiable List<String> SIZE_UNITS = List.of("B", "KiB", "MiB", "GiB", "TiB");
-
-    /// Operating system category aliases recognized from Ruyi image metadata.
-    private static final @Unmodifiable List<OperatingSystemCategoryAlias> OPERATING_SYSTEM_CATEGORY_ALIASES = List.of(
-            new OperatingSystemCategoryAlias("revyos", "RevyOS"),
-            new OperatingSystemCategoryAlias("ubuntu", "Ubuntu"),
-            new OperatingSystemCategoryAlias("debian", "Debian"),
-            new OperatingSystemCategoryAlias("openwrt", "OpenWrt"),
-            new OperatingSystemCategoryAlias("openbsd", "OpenBSD"),
-            new OperatingSystemCategoryAlias("freebsd", "FreeBSD"),
-            new OperatingSystemCategoryAlias("openkylin", "openKylin"),
-            new OperatingSystemCategoryAlias("fedora", "Fedora"),
-            new OperatingSystemCategoryAlias("archlinux", "Arch Linux"),
-            new OperatingSystemCategoryAlias("arch", "Arch Linux"),
-            new OperatingSystemCategoryAlias("alpine", "Alpine Linux"),
-            new OperatingSystemCategoryAlias("gentoo", "Gentoo"),
-            new OperatingSystemCategoryAlias("deepin", "deepin"),
-            new OperatingSystemCategoryAlias("android", "Android"),
-            new OperatingSystemCategoryAlias("buildroot", "Buildroot"),
-            new OperatingSystemCategoryAlias("rtthread", "RT-Thread"),
-            new OperatingSystemCategoryAlias("zephyr", "Zephyr"),
-            new OperatingSystemCategoryAlias("u-boot", "U-Boot"),
-            new OperatingSystemCategoryAlias("uboot", "U-Boot"));
 
     /// Fixed width used by modal selection lists.
     private static final double SELECTION_LIST_WIDTH = 640.0;
@@ -249,7 +224,7 @@ public final class MainWindow {
     private final StackPane catalogSurface = new StackPane();
 
     /// Current catalog browser, absent before the first successful load.
-    private @Nullable TreeView<OperatingSystemTreeNode> catalogTree;
+    private @Nullable ListView<ImageEntry> catalogList;
 
     /// Background catalog load, independent of foreground flash and local-file operations.
     private final ObjectProperty<@Nullable Task<CatalogLoadResult>> catalogTask = new SimpleObjectProperty<>();
@@ -804,19 +779,14 @@ public final class MainWindow {
         return listView;
     }
 
-    /// Creates a styled selection tree.
-    ///
-    /// @param <T> item type.
-    /// @return selection tree view.
-    static <T> TreeView<T> selectionTreeView() {
-        TreeView<T> treeView = new TreeView<>();
-        treeView.getStyleClass().add("selection-tree-view");
-        treeView.setEffect(null);
-        treeView.setShowRoot(false);
-        treeView.setMinSize(0, 80);
-        treeView.setPrefSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
-        treeView.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
-        return treeView;
+    /// Creates the resizable image list used in the main window.
+    static ListView<ImageEntry> catalogListView() {
+        ListView<ImageEntry> listView = new ListView<>();
+        listView.getStyleClass().add("catalog-list-view");
+        listView.setMinSize(0, 80);
+        listView.setPrefSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
+        listView.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        return listView;
     }
 
     /// Wraps a selection list with a search field.
@@ -869,31 +839,9 @@ public final class MainWindow {
         return content;
     }
 
-    /// Returns whether the current selection of a list or tree view can be confirmed.
-    ///
-    /// A tree category only groups images, so selecting one does not make the dialog confirmable.
-    ///
-    /// @param selectionView selection list or tree view.
-    /// @return binding that is true while a confirmable item is selected.
-    static BooleanBinding selectionCanConfirm(Control selectionView) {
-        if (selectionView instanceof ListView<?> listView) {
-            return listView.getSelectionModel().selectedItemProperty().isNull().not();
-        }
-        if (selectionView instanceof TreeView<?> treeView) {
-            return Bindings.createBooleanBinding(
-                    () -> selectedTreeImageOf(treeView) != null,
-                    treeView.getSelectionModel().selectedItemProperty());
-        }
-        throw new IllegalArgumentException("Unsupported selection view: " + selectionView.getClass().getName());
-    }
-
-    /// Returns the selected image of a tree view without exposing its node type.
-    ///
-    /// @param treeView operating system tree view.
-    /// @return selected image, or null when the selection is empty or not an image.
-    @SuppressWarnings("unchecked")
-    private static @Nullable ImageEntry selectedTreeImageOf(TreeView<?> treeView) {
-        return selectedTreeImage((TreeView<OperatingSystemTreeNode>) treeView);
+    /// Returns whether the list has a selection to confirm.
+    static BooleanBinding selectionCanConfirm(ListView<?> listView) {
+        return listView.getSelectionModel().selectedItemProperty().isNotNull();
     }
 
     /// Creates the hint shown while a selection dialog has items but no confirmable selection.
@@ -917,13 +865,12 @@ public final class MainWindow {
 
     /// Wraps a selection control with a hint shown while it has no items.
     ///
-    /// The MaterialFX legacy list and tree skins ignore the `placeholder` property inherited from
-    /// `ListView` and `TreeView`, so the hint is stacked on top of the view instead.
+    /// The overlay also works with MaterialFX legacy lists, which ignore their placeholder.
     ///
-    /// @param selectionView selection list or tree view.
+    /// @param selectionView selection list view.
     /// @param empty whether the view currently has no items.
     /// @return container holding the selection view and the empty-state hint.
-    private static StackPane selectionEmptyState(Control selectionView, ObservableBooleanValue empty) {
+    private static StackPane selectionEmptyState(ListView<?> selectionView, ObservableBooleanValue empty) {
         Label title = new Label();
         title.textProperty().bind(Messages.binding("gui.search.noMatch"));
         title.getStyleClass().add("selection-empty-title");
@@ -938,10 +885,9 @@ public final class MainWindow {
         message.visibleProperty().bind(empty);
 
         StackPane area = new StackPane(selectionView, message);
-        boolean expandable = selectionView instanceof TreeView<?>;
-        area.setMinSize(expandable ? 0 : SELECTION_LIST_WIDTH, expandable ? 80 : SELECTION_LIST_HEIGHT);
-        area.setPrefSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
-        area.setMaxSize(expandable ? Double.MAX_VALUE : SELECTION_LIST_WIDTH, expandable ? Double.MAX_VALUE : SELECTION_LIST_HEIGHT);
+        area.setMinSize(selectionView.getMinWidth(), selectionView.getMinHeight());
+        area.setPrefSize(selectionView.getPrefWidth(), selectionView.getPrefHeight());
+        area.setMaxSize(selectionView.getMaxWidth(), selectionView.getMaxHeight());
         return area;
     }
 
@@ -1043,17 +989,17 @@ public final class MainWindow {
         }
     }
 
-    /// Wraps the image tree with text search and optional hardware, supplier, variant, and writer filters.
+    /// Wraps the image list with text search and optional hardware, supplier, variant, and writer filters.
     ///
     /// @param header header text.
-    /// @param treeView operating system tree view.
+    /// @param listView image list view.
     /// @param images source image entries.
     /// @param currentImage currently selected image.
     /// @param onSelection receives user selection changes, including a selection hidden by a filter.
     /// @return operating system selection content.
     static Node operatingSystemSelectionContent(
             String header,
-            TreeView<OperatingSystemTreeNode> treeView,
+            ListView<ImageEntry> listView,
             List<ImageEntry> images,
             @Nullable ImageEntry currentImage, Consumer<@Nullable ImageEntry> onSelection) {
         TextField searchField = selectionSearchField();
@@ -1078,9 +1024,8 @@ public final class MainWindow {
         HBox filterRow = new HBox(12, filters, reset);
         filterRow.setAlignment(Pos.CENTER_LEFT);
 
-        BooleanProperty treeEmpty = new SimpleBooleanProperty();
         BooleanProperty rebuilding = new SimpleBooleanProperty();
-        Consumer<@Nullable ImageEntry> refreshTree = selected -> {
+        Consumer<@Nullable ImageEntry> refreshList = selected -> {
             if (rebuilding.get()) {
                 return;
             }
@@ -1130,24 +1075,29 @@ public final class MainWindow {
                 updateFilterOptions(boardFilter, boards, board);
                 updateFilterOptions(variantFilter, variants, variant);
                 updateFilterOptions(supplierFilter, suppliers, supplier);
-                populateOperatingSystemTree(treeView, filtered, selected);
+                listView.getItems().setAll(filtered);
+                int index = selected == null ? -1 : filtered.indexOf(selected);
+                if (index >= 0) {
+                    listView.getSelectionModel().select(index);
+                } else {
+                    listView.getSelectionModel().clearSelection();
+                }
             } finally {
                 rebuilding.set(false);
             }
-            if (selected != null && selectedTreeImage(treeView) == null) {
+            if (selected != null && listView.getSelectionModel().getSelectedItem() == null) {
                 onSelection.accept(null);
             }
-            treeEmpty.set(treeView.getRoot() == null || treeView.getRoot().getChildren().isEmpty());
         };
 
-        InvalidationListener changed = _ -> refreshTree.accept(selectedTreeImage(treeView));
+        InvalidationListener changed = _ -> refreshList.accept(listView.getSelectionModel().getSelectedItem());
         searchField.textProperty().addListener(changed);
         boardFilter.getSelectionModel().selection().addListener(changed);
         supplierFilter.getSelectionModel().selection().addListener(changed);
         variantFilter.getSelectionModel().selection().addListener(changed);
         flashableOnly.selectedProperty().addListener(changed);
         reset.setOnAction(_ -> {
-            @Nullable ImageEntry selected = selectedTreeImage(treeView);
+            @Nullable ImageEntry selected = listView.getSelectionModel().getSelectedItem();
             rebuilding.set(true);
             try {
                 searchField.clear();
@@ -1158,83 +1108,23 @@ public final class MainWindow {
             } finally {
                 rebuilding.set(false);
             }
-            refreshTree.accept(selected);
+            refreshList.accept(selected);
         });
-        refreshTree.accept(currentImage);
-        treeView.getSelectionModel().selectedItemProperty().addListener((_, before, after) -> {
-            if (!rebuilding.get() && (before != null && before.getValue().image() != null
-                    || after != null && after.getValue().image() != null)) {
-                onSelection.accept(selectedTreeImage(treeView));
+        refreshList.accept(currentImage);
+        listView.getSelectionModel().selectedItemProperty().addListener((_, _, selected) -> {
+            if (!rebuilding.get()) {
+                onSelection.accept(selected);
             }
         });
 
-        StackPane treeArea = selectionEmptyState(treeView, treeEmpty);
+        StackPane listArea = selectionEmptyState(listView, Bindings.isEmpty(listView.getItems()));
         HBox heading = selectionHeaderRow(header, searchField);
         heading.setMinWidth(0);
         heading.setMaxWidth(Double.MAX_VALUE);
-        VBox content = new VBox(8, heading, filterRow, treeArea);
-        VBox.setVgrow(treeArea, Priority.ALWAYS);
+        VBox content = new VBox(8, heading, filterRow, listArea);
+        VBox.setVgrow(listArea, Priority.ALWAYS);
         return content;
     }
-
-    /// Populates the operating system tree with category and image nodes.
-    ///
-    /// @param treeView operating system tree view.
-    /// @param images source image entries.
-    /// @param selectedImage image to select after rebuilding.
-    private static void populateOperatingSystemTree(
-            TreeView<OperatingSystemTreeNode> treeView,
-            List<ImageEntry> images,
-            @Nullable ImageEntry selectedImage) {
-        TreeItem<OperatingSystemTreeNode> root = new TreeItem<>(
-                new OperatingSystemTreeNode("", null, 0));
-        root.setExpanded(true);
-
-        @Nullable TreeItem<OperatingSystemTreeNode> selectedItem = null;
-        @Unmodifiable List<OperatingSystemCategoryOption> categories = operatingSystemCategoryOptions(images);
-        for (OperatingSystemCategoryOption category : categories) {
-            TreeItem<OperatingSystemTreeNode> categoryItem = new TreeItem<>(
-                    new OperatingSystemTreeNode(category.name(), null, category.imageCount()));
-            categoryItem.setExpanded(true);
-            for (ImageEntry image : images) {
-                if (!operatingSystemCategoryId(image).equals(category.id())) {
-                    continue;
-                }
-                TreeItem<OperatingSystemTreeNode> imageItem = new TreeItem<>(
-                        new OperatingSystemTreeNode("", image, 0));
-                categoryItem.getChildren().add(imageItem);
-                if (selectedImage != null && selectedImage.atom().equals(image.atom())) {
-                    selectedItem = imageItem;
-                }
-            }
-            root.getChildren().add(categoryItem);
-        }
-
-        treeView.setRoot(root);
-        // The tree never selects an image on the user's behalf; only a previously chosen image is
-        // restored, so an explicit click is required before the dialog can be confirmed.
-        if (selectedItem == null) {
-            treeView.getSelectionModel().clearSelection();
-        } else {
-            treeView.getSelectionModel().select(selectedItem);
-        }
-    }
-
-    /// Returns the selected image from an operating system tree.
-    ///
-    /// @param treeView operating system tree view.
-    /// @return selected image, or null when nothing is selected or the selection is a category.
-    static @Nullable ImageEntry selectedTreeImage(TreeView<OperatingSystemTreeNode> treeView) {
-        @Nullable TreeItem<OperatingSystemTreeNode> selectedItem =
-                treeView.getSelectionModel().getSelectedItem();
-        if (selectedItem == null) {
-            return null;
-        }
-
-        @Nullable OperatingSystemTreeNode node = selectedItem.getValue();
-        return node == null ? null : node.image();
-    }
-
 
     /// Normalizes search text for case-insensitive matching.
     ///
@@ -1588,7 +1478,7 @@ public final class MainWindow {
         };
 
         displayedCatalog = null;
-        catalogTree = null;
+        catalogList = null;
         catalogTask.set(task);
         Label loading = new Label(Messages.get("gui.progress.loadingCatalog"));
         task.messageProperty().addListener((_, _, message) -> loading.setText(message));
@@ -1634,15 +1524,15 @@ public final class MainWindow {
         displayedCatalog = catalog;
         var images = catalog.images();
         if (images.isEmpty()) {
-            catalogTree = null;
+            catalogList = null;
             showCatalogNotice(Messages.get("gui.image.empty"), true);
             return;
         }
 
-        TreeView<OperatingSystemTreeNode> treeView = selectionTreeView();
+        ListView<ImageEntry> listView = catalogListView();
         String header = Messages.get("gui.dialog.chooseOperatingSystem.header");
-        catalogTree = treeView;
-        Node content = operatingSystemSelectionContent(header, treeView, images,
+        catalogList = listView;
+        Node content = operatingSystemSelectionContent(header, listView, images,
                 state.image() != null && !state.imported() && images.contains(state.image()) ? state.image() : null,
                 selected -> {
                     if (selected != null) {
@@ -1652,37 +1542,23 @@ public final class MainWindow {
                         refreshState();
                     }
                 });
-        treeView.setCellFactory(_ -> new TreeCell<>() {
-            /// Updates one operating system tree cell.
-            ///
-            /// @param item tree node.
-            /// @param empty whether the cell is empty.
+        listView.setCellFactory(_ -> new ListCell<>() {
+            /// Displays the image details and its current cache and writer status.
             @Override
-            protected void updateItem(@Nullable OperatingSystemTreeNode item, boolean empty) {
-                super.updateItem(item, empty);
-                clearSelectionTreeCellStyles(this);
-                if (empty || item == null) {
-                    setText(null);
+            protected void updateItem(@Nullable ImageEntry image, boolean empty) {
+                super.updateItem(image, empty);
+                getStyleClass().removeAll("flashable-image-cell", "unsupported-image-cell");
+                if (empty || image == null) {
                     setGraphic(null);
                     return;
                 }
 
-                @Nullable ImageEntry image = item.image();
-                if (image == null) {
-                    setText(Messages.get("gui.osCategory.item", item.name(), item.imageCount()));
-                    setGraphic(null);
-                    getStyleClass().add("os-category-tree-cell");
-                } else {
-                    setText(null);
-                    GridPane row = imageCellContent(image,
-                            cacheStatus(displayedCatalog == null ? Map.of() : displayedCatalog.cacheStatuses(), image));
-                    // Reserve space for tree indentation, cell padding, and the scrollbar.
-                    row.prefWidthProperty().bind(treeView.widthProperty().subtract(86));
-                    setGraphic(row);
-                    getStyleClass().add(catalogImageFlashable(image)
-                            ? "flashable-image-cell"
-                            : "unsupported-image-cell");
-                }
+                GridPane row = imageCellContent(image,
+                        cacheStatus(displayedCatalog == null ? Map.of() : displayedCatalog.cacheStatuses(), image));
+                // Leave room for list padding and the vertical scrollbar.
+                row.prefWidthProperty().bind(listView.widthProperty().subtract(48));
+                setGraphic(row);
+                getStyleClass().add(catalogImageFlashable(image) ? "flashable-image-cell" : "unsupported-image-cell");
             }
         });
 
@@ -1786,8 +1662,8 @@ public final class MainWindow {
 
     /// Stores an explicitly requested raw write and clears any previously selected device.
     private void selectRawLocalImage(Path source) {
-        if (catalogTree != null) {
-            catalogTree.getSelectionModel().clearSelection();
+        if (catalogList != null) {
+            catalogList.getSelectionModel().clearSelection();
         }
         state = new WizardState(null, source, null);
         refreshState();
@@ -1818,8 +1694,8 @@ public final class MainWindow {
 
     /// Activates a prepared image and requires a fresh physical device selection.
     private void selectPreparedLocalImage(ImageEntry image) {
-        if (catalogTree != null) {
-            catalogTree.getSelectionModel().clearSelection();
+        if (catalogList != null) {
+            catalogList.getSelectionModel().clearSelection();
         }
         state = new WizardState(image, null, null, true);
         refreshCatalogCacheStatus(image);
@@ -3147,145 +3023,6 @@ public final class MainWindow {
         return Messages.get("gui.value.os.none");
     }
 
-    /// Builds operating system categories from image metadata.
-    ///
-    /// @param images available images.
-    /// @return operating system categories sorted by name.
-    private static @Unmodifiable List<OperatingSystemCategoryOption> operatingSystemCategoryOptions(
-            List<ImageEntry> images) {
-        LinkedHashMap<String, String> names = new LinkedHashMap<>();
-        LinkedHashMap<String, Integer> counts = new LinkedHashMap<>();
-        for (ImageEntry image : images) {
-            String name = operatingSystemCategoryName(image);
-            String id = operatingSystemCategoryId(name);
-            names.putIfAbsent(id, name);
-            counts.merge(id, 1, Integer::sum);
-        }
-
-        ArrayList<OperatingSystemCategoryOption> categories = new ArrayList<>(names.size());
-        for (Map.Entry<String, String> entry : names.entrySet()) {
-            @Nullable Integer count = counts.get(entry.getKey());
-            categories.add(new OperatingSystemCategoryOption(
-                    entry.getKey(),
-                    entry.getValue(),
-                    count == null ? 0 : count));
-        }
-        categories.sort(Comparator.comparing(OperatingSystemCategoryOption::name));
-        return List.copyOf(categories);
-    }
-
-    /// Derives an operating system category id for one image.
-    ///
-    /// @param image image entry.
-    /// @return stable category id.
-    private static String operatingSystemCategoryId(ImageEntry image) {
-        return operatingSystemCategoryId(operatingSystemCategoryName(image));
-    }
-
-    /// Normalizes an operating system category name to a stable id.
-    ///
-    /// @param name category display name.
-    /// @return category id.
-    private static String operatingSystemCategoryId(String name) {
-        return normalizeCategorySearchText(name).trim().replace(' ', '-');
-    }
-
-    /// Derives an operating system category name for one image.
-    ///
-    /// @param image image entry.
-    /// @return category display name.
-    private static String operatingSystemCategoryName(ImageEntry image) {
-        String text = categorySourceText(image);
-        for (OperatingSystemCategoryAlias alias : OPERATING_SYSTEM_CATEGORY_ALIASES) {
-            if (text.contains(" " + normalizeCategorySearchText(alias.matchText()).trim() + " ")) {
-                return alias.name();
-            }
-        }
-
-        return fallbackOperatingSystemCategoryName(image.name());
-    }
-
-    /// Builds normalized text used by operating system category matching.
-    ///
-    /// @param image image entry.
-    /// @return normalized source text with word boundaries.
-    private static String categorySourceText(ImageEntry image) {
-        StringBuilder builder = new StringBuilder();
-        appendCategorySource(builder, image.name());
-        appendCategorySource(builder, image.slug());
-        appendCategorySource(builder, image.displayName());
-        appendCategorySource(builder, image.atom());
-        return normalizeCategorySearchText(builder.toString());
-    }
-
-    /// Appends one value to category matching source text.
-    ///
-    /// @param builder source text builder.
-    /// @param value value to append.
-    private static void appendCategorySource(StringBuilder builder, @Nullable String value) {
-        if (value != null && !value.isBlank()) {
-            if (!builder.isEmpty()) {
-                builder.append(' ');
-            }
-            builder.append(value);
-        }
-    }
-
-    /// Normalizes arbitrary text for category matching.
-    ///
-    /// @param text raw text.
-    /// @return normalized text padded with spaces.
-    private static String normalizeCategorySearchText(String text) {
-        StringBuilder builder = new StringBuilder(text.length() + 2);
-        builder.append(' ');
-        boolean previousSpace = true;
-        for (int i = 0; i < text.length(); i++) {
-            char ch = Character.toLowerCase(text.charAt(i));
-            if (Character.isLetterOrDigit(ch)) {
-                builder.append(ch);
-                previousSpace = false;
-            } else if (!previousSpace) {
-                builder.append(' ');
-                previousSpace = true;
-            }
-        }
-        if (!previousSpace) {
-            builder.append(' ');
-        }
-        return builder.toString();
-    }
-
-    /// Falls back to the first package-name segment as the category.
-    ///
-    /// @param name package name.
-    /// @return category display name.
-    private static String fallbackOperatingSystemCategoryName(String name) {
-        String trimmed = name.trim();
-        if (trimmed.isEmpty()) {
-            return Messages.get("gui.osCategory.other");
-        }
-
-        int delimiterIndex = trimmed.indexOf('-');
-        String token = delimiterIndex <= 0 ? trimmed : trimmed.substring(0, delimiterIndex);
-        token = token.strip();
-        if (token.isEmpty()) {
-            return Messages.get("gui.osCategory.other");
-        }
-        return titleCaseCategoryToken(token);
-    }
-
-    /// Converts an unknown package-name token into a readable category label.
-    ///
-    /// @param token package-name token.
-    /// @return display label.
-    private static String titleCaseCategoryToken(String token) {
-        String lower = token.toLowerCase(Locale.ROOT);
-        if (lower.length() <= 1) {
-            return lower.toUpperCase(Locale.ROOT);
-        }
-        return Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
-    }
-
     /// Restores the current block target when the dialog opens.
     ///
     /// The dialog never selects a target on the user's behalf, because writing to a device is
@@ -3349,7 +3086,8 @@ public final class MainWindow {
     /// @return whether the image matches.
     private static boolean imageMatches(ImageEntry image, String query) {
         return textMatches(image.displayName(), query)
-                || textMatches(operatingSystemCategoryName(image), query)
+                || textMatches(image.name(), query)
+                || textMatches(image.slug(), query)
                 || textMatches(image.strategy(), query)
                 || textMatches(image.atom(), query)
                 || textMatches(imageSupportLabel(image), query);
@@ -3399,13 +3137,13 @@ public final class MainWindow {
 
     /// Refreshes the affected row after a download or import without resetting catalog filters.
     private void refreshCatalogCacheStatus(@Nullable ImageEntry image) {
-        if (image == null || displayedCatalog == null || catalogTree == null) {
+        if (image == null || displayedCatalog == null || catalogList == null) {
             return;
         }
         var statuses = new LinkedHashMap<>(displayedCatalog.cacheStatuses());
         statuses.put(image.atom(), imageCacheStatus(image));
         displayedCatalog = new CatalogLoadResult(displayedCatalog.images(), Map.copyOf(statuses));
-        catalogTree.refresh();
+        catalogList.refresh();
     }
 
     /// Reads cache statuses for a list of images.
@@ -3449,20 +3187,8 @@ public final class MainWindow {
     /// @param cell list cell to reset.
     private static void clearSelectionCellStyles(MFXLegacyListCell<?> cell) {
         cell.getStyleClass().removeAll(
-                "flashable-image-cell",
-                "unsupported-image-cell",
                 "safe-target-cell",
                 "blocked-target-cell");
-    }
-
-    /// Clears state-dependent tree cell styles.
-    ///
-    /// @param cell tree cell to reset.
-    private static void clearSelectionTreeCellStyles(TreeCell<?> cell) {
-        cell.getStyleClass().removeAll(
-                "os-category-tree-cell",
-                "flashable-image-cell",
-                "unsupported-image-cell");
     }
 
     /// Creates rich content for one image list cell.
@@ -3890,7 +3616,7 @@ public final class MainWindow {
     ///
     /// @param title dialog title.
     /// @param content dialog content.
-    /// @param selectionView list or tree view whose items confirm the dialog on double-click.
+    /// @param selectionView list view whose items confirm the dialog on double-click.
     /// @param canConfirm whether the dialog can be confirmed with the current selection.
     /// @return whether the user accepted the dialog.
     private boolean showSearchableSelectionDialog(
@@ -3915,7 +3641,7 @@ public final class MainWindow {
     /// @param content dialog content.
     /// @param confirmKey confirm button message key.
     /// @param styleClass dialog style class.
-    /// @param doubleClickSelectionView list or tree view that confirms the dialog when an item is
+    /// @param doubleClickSelectionView list view that confirms the dialog when an item is
     ///        double-clicked, or null to keep confirmation on the confirm button only.
     /// @param canConfirm whether the dialog can be confirmed with the current selection, or null
     ///        when the dialog has no selection to satisfy.
@@ -4015,7 +3741,7 @@ public final class MainWindow {
     /// @param confirmKey confirm button message key.
     /// @param styleClass dialog style class.
     /// @param showCancel whether to show a cancel action.
-    /// @param doubleClickSelectionView list or tree view that confirms the dialog when an item is
+    /// @param doubleClickSelectionView list view that confirms the dialog when an item is
     ///        double-clicked, or null to keep confirmation on the confirm button only.
     /// @param canConfirm whether the dialog can be confirmed with the current selection, or null
     ///        when the dialog has no selection to satisfy.
@@ -4155,7 +3881,7 @@ public final class MainWindow {
     /// same confirmation as the primary action button. The handler is registered as an event
     /// filter so that list skins which consume mouse clicks cannot swallow the gesture.
     ///
-    /// @param selectionView selection list or tree view.
+    /// @param selectionView selection list view.
     /// @param accept action that accepts and closes the dialog.
     private static void installDoubleClickAccept(Control selectionView, Runnable accept) {
         selectionView.addEventFilter(MouseEvent.MOUSE_CLICKED, event -> {
@@ -4167,7 +3893,7 @@ public final class MainWindow {
         });
     }
 
-    /// Finds the selectable list or tree cell that contains a mouse event target.
+    /// Finds the selectable list cell that contains a mouse event target.
     ///
     /// @param target mouse event target.
     /// @return containing selection cell, or null when the event did not hit a selectable item.
@@ -4175,29 +3901,11 @@ public final class MainWindow {
         Node node = target instanceof Node eventNode ? eventNode : null;
         while (node != null) {
             if (node instanceof Cell<?> cell) {
-                return isSelectableCell(cell) ? cell : null;
+                return cell.isEmpty() ? null : cell;
             }
             node = node.getParent();
         }
         return null;
-    }
-
-    /// Returns whether a cell represents an item that a double-click may confirm.
-    ///
-    /// Tree category nodes are not selectable, so double-clicking a category does not close the
-    /// operating system dialog without a choice.
-    ///
-    /// @param cell list or tree cell.
-    /// @return whether a double-clicked cell should confirm the dialog.
-    private static boolean isSelectableCell(Cell<?> cell) {
-        if (cell.isEmpty()) {
-            return false;
-        }
-        if (cell instanceof TreeCell<?> treeCell) {
-            @Nullable TreeItem<?> item = treeCell.getTreeItem();
-            return item != null && item.isLeaf();
-        }
-        return true;
     }
 
     /// Creates a MaterialFX dialog button.
@@ -4282,23 +3990,6 @@ public final class MainWindow {
         }
     }
 
-    /// Operating system category alias used for image metadata inference.
-    ///
-    /// @param matchText token recognized from image metadata.
-    /// @param name category display name.
-    @NotNullByDefault
-    private record OperatingSystemCategoryAlias(String matchText, String name) {
-    }
-
-    /// Operating system category option shown in the image picker.
-    ///
-    /// @param id stable category id.
-    /// @param name category display name.
-    /// @param imageCount number of images in the category.
-    @NotNullByDefault
-    private record OperatingSystemCategoryOption(String id, String name, int imageCount) {
-    }
-
     /// JavaFX controls for one flash phase progress row.
     ///
     /// @param message latest stage message label.
@@ -4309,14 +4000,5 @@ public final class MainWindow {
             Label message,
             Label percent,
             MFXProgressBar progressBar) {
-    }
-
-    /// Operating system tree node shown in the image picker.
-    ///
-    /// @param name category display name for category nodes.
-    /// @param image image entry for leaf nodes.
-    /// @param imageCount visible image count for category nodes.
-    @NotNullByDefault
-    record OperatingSystemTreeNode(String name, @Nullable ImageEntry image, int imageCount) {
     }
 }
