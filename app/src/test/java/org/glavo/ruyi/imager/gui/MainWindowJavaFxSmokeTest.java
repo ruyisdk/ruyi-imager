@@ -1341,7 +1341,10 @@ public final class MainWindowJavaFxSmokeTest {
                 checked.fire();
                 assertFalse(flash.isDisabled());
                 var steps = (List<?>) windowField(window, "stepButtons");
-                ((Button) steps.get(1)).fire();
+                Node reviewPage = (Node) windowField(window, "reviewPage");
+                Button backToTarget = (Button) reviewPage.lookup(".header-button");
+                assertEquals(Messages.get("gui.wizard.back"), backToTarget.getText());
+                backToTarget.fire();
                 assertSame(choice, window.root().lookup(".target-choice"));
                 assertTrue(choice.isSelected());
                 review.fire();
@@ -1356,7 +1359,9 @@ public final class MainWindowJavaFxSmokeTest {
                 assertTrue(review.isDisabled());
                 search.clear();
                 assertTrue(review.isDisabled());
-                ((Button) steps.getFirst()).fire();
+                Button backToImage = (Button) review.getParent().lookup(".header-button");
+                assertEquals(Messages.get("gui.wizard.back"), backToImage.getText());
+                backToImage.fire();
                 assertEquals(0, images.getSelectionModel().getSelectedIndex());
                 images.getSelectionModel().select(1);
                 assertTrue(review.isDisabled());
@@ -1402,6 +1407,7 @@ public final class MainWindowJavaFxSmokeTest {
                 Button review = (Button) windowField(window, "reviewButton");
                 assertEquals(bounds, review.localToScene(review.getLayoutBounds()));
                 assertTrue(review.isDisabled());
+                assertTrue(review.getParent().lookup(".header-button").isDisabled());
                 return bounds;
             });
             assertTrue(finished.await(FX_TIMEOUT_SECONDS, TimeUnit.SECONDS));

@@ -704,7 +704,7 @@ public final class MainWindow {
         deviceSurface.setMinHeight(Region.USE_PREF_SIZE);
         ScrollPane devices = wizardPageScroll(deviceSurface);
         devices.getStyleClass().add("device-scroll");
-        targetPage.getChildren().setAll(targetHeader, devices, wizardActions(reviewButton));
+        targetPage.getChildren().setAll(targetHeader, devices, wizardActions(backButton(WizardStep.IMAGE), reviewButton));
         reviewPage.setAlignment(Pos.TOP_LEFT);
 
         VBox rail = new VBox(2,
@@ -746,6 +746,15 @@ public final class MainWindow {
         bar.getChildren().addAll(actions);
         bar.getChildren().add(actions.length - 1, spacer);
         return bar;
+    }
+
+    /// Returns to the preceding page without changing the selected image or device.
+    private Button backButton(WizardStep previous) {
+        Button back = localizedButton("gui.wizard.back");
+        back.getStyleClass().add("header-button");
+        back.disableProperty().bind(busy);
+        back.setOnAction(_ -> goToStep(previous));
+        return back;
     }
 
     /// Builds a backward navigation entry with an optional selection summary.
@@ -809,7 +818,9 @@ public final class MainWindow {
                 ? "gui.dialog.confirmFlash.fastbootWarning" : "gui.dialog.confirmFlash.storageWarning");
         warning.getStyleClass().add("confirmation-warning");
         warning.setWrapText(true);
-        VBox footer = new VBox(8, warning, wizardActions(targetConfirmed, flashButton));
+        HBox writeActions = new HBox(12, targetConfirmed, flashButton);
+        writeActions.setAlignment(Pos.CENTER_RIGHT);
+        VBox footer = new VBox(8, warning, wizardActions(backButton(WizardStep.TARGET), writeActions));
         footer.getStyleClass().add("write-review-footer");
         reviewPage.getChildren().setAll(title, wizardPageScroll(flashConfirmationContent(target)), footer);
     }
