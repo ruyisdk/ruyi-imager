@@ -18,6 +18,7 @@ import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -34,10 +35,9 @@ import javafx.scene.Scene;
 import javafx.scene.control.ScrollBar;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
-import javafx.scene.control.ListView;
+import javafx.scene.control.RadioButton;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TreeItem;
-import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
@@ -45,7 +45,6 @@ import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
-import javafx.scene.paint.LinearGradient;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.Stage;
 import org.glavo.ruyi.imager.core.AppDirectories;
@@ -183,15 +182,20 @@ public final class MainWindowJavaFxSmokeTest {
                 var stateField = MainWindow.class.getDeclaredField("state");
                 stateField.setAccessible(true);
                 Class<?> stateClass = stateField.getType();
-                var constructor = stateClass.getDeclaredConstructor(String.class, String.class, ImageEntry.class, Path.class, FlashTarget.class);
+                var constructor = stateClass.getDeclaredConstructor(ImageEntry.class, Path.class, FlashTarget.class);
                 constructor.setAccessible(true);
-                stateField.set(window, constructor.newInstance(null, null, null, directory.resolve("old.img"),
+                stateField.set(window, constructor.newInstance(null, directory.resolve("old.img"),
                         FlashTarget.blockDevice(blockDevice("old", directory.resolve("target")))));
                 ImageEntry image = image("board-image", "Local fastboot image", "generic", "fastboot-v1", Map.of("rootfs", "rootfs.img"));
-                var select = MainWindow.class.getDeclaredMethod("selectPreparedLocalImage", ImageEntry.class, ImageTarget.class);
+                var select = MainWindow.class.getDeclaredMethod("selectPreparedLocalImage", ImageEntry.class);
                 select.setAccessible(true);
-                select.invoke(window, image, image.targets().getFirst());
+                select.invoke(window, image);
                 Object state = stateField.get(window);
+                var download = (Button) windowField(window, "downloadOsButton");
+                assertFalse(download.isVisible());
+                assertFalse(download.isManaged());
+                window.showHomeCatalog(new MainWindow.CatalogLoadResult(List.of(image), Map.of()));
+                assertNull(((ListView<?>) windowField(window, "catalogList")).getSelectionModel().getSelectedItem());
                 for (String property : List.of("localImage", "target")) {
                     var getter = stateClass.getDeclaredMethod(property);
                     getter.setAccessible(true);
@@ -216,7 +220,7 @@ public final class MainWindowJavaFxSmokeTest {
         });
     }
 
-    /// Checks shared-image filtering, counts, search, and selection without changing the chosen board.
+    /// Shows every compatible board and variant without requiring a board selection.
     ///
     /// @param directory isolated application state directory.
     /// @throws Exception when the JavaFX action fails.
@@ -231,60 +235,129 @@ public final class MainWindowJavaFxSmokeTest {
                                 new ImageTarget("Sipeed", "sipeed-licheerv", "generic"),
                                 new ImageTarget("Sipeed", "sipeed-licheerv", "alternate")),
                         "dd-v1", Map.of("disk", "image.img"), List.of(), StrategySupport.SUPPORTED, List.of());
-                var manufacturers = MainWindow.class.getDeclaredMethod("manufacturerOptions", List.class);
-                manufacturers.setAccessible(true);
-                List<?> options = (List<?>) manufacturers.invoke(null, List.of(image));
-                assertEquals(2, options.size());
-                for (Object option : options) {
-                    var count = option.getClass().getDeclaredMethod("imageCount");
-                    count.setAccessible(true);
-                    assertEquals(1, count.invoke(option));
-                    var boards = option.getClass().getDeclaredMethod("boardCount");
-                    boards.setAccessible(true);
-                    assertEquals(1, boards.invoke(option));
-                }
-                var boards = MainWindow.class.getDeclaredMethod("boardOptions", List.class, String.class);
-                boards.setAccessible(true);
-                List<?> sipeedBoards = (List<?>) boards.invoke(null, List.of(image), "Sipeed");
-                assertEquals(1, sipeedBoards.size());
-                Object board = sipeedBoards.getFirst();
-                var boardName = board.getClass().getDeclaredMethod("name");
-                boardName.setAccessible(true);
-                assertEquals("sipeed-licheerv", boardName.invoke(board));
-                var count = board.getClass().getDeclaredMethod("imageCount");
-                count.setAccessible(true);
-                assertEquals(1, count.invoke(board));
-                var filter = MainWindow.class.getDeclaredMethod("filteredImages", List.class, String.class, String.class);
-                filter.setAccessible(true);
-                assertEquals(List.of(image), filter.invoke(null, List.of(image), "Sipeed", "sipeed-licheerv"));
-                assertEquals(List.of(image), filter.invoke(null, List.of(image), "Allwinner", "awol-d1dev"));
-                assertEquals(List.of(), filter.invoke(null, List.of(image), "Allwinner", "sipeed-licheerv"));
-                var search = MainWindow.class.getDeclaredMethod("imageMatches", ImageEntry.class, String.class);
-                search.setAccessible(true);
-                assertEquals(true, search.invoke(null, image, "sipeed-licheerv"));
-                assertEquals(true, search.invoke(null, image, "alternate"));
-                var stateField = MainWindow.class.getDeclaredField("state");
-                stateField.setAccessible(true);
-                var constructor = stateField.getType().getDeclaredConstructor(
-                        String.class, String.class, ImageEntry.class, Path.class, FlashTarget.class);
-                constructor.setAccessible(true);
-                stateField.set(window, constructor.newInstance("Sipeed", "sipeed-licheerv", null, null, null));
                 var select = MainWindow.class.getDeclaredMethod("selectCatalogImage", ImageEntry.class);
                 select.setAccessible(true);
                 select.invoke(window, image);
-                Object state = stateField.get(window);
-                for (String field : List.of("manufacturerName", "boardName", "image")) {
-                    var accessor = stateField.getType().getDeclaredMethod(field);
-                    accessor.setAccessible(true);
-                    assertEquals(switch (field) {
-                        case "manufacturerName" -> "Sipeed";
-                        case "boardName" -> "sipeed-licheerv";
-                        default -> image;
-                    }, accessor.invoke(state));
+                var hardware = MainWindow.class.getDeclaredMethod("boardLabel");
+                hardware.setAccessible(true);
+                assertEquals("awol-d1dev (sd), sipeed-licheerv, sipeed-licheerv (alternate)", hardware.invoke(window));
+                assertFalse(((Button) windowField(window, "storageButton")).isDisabled());
+                assertTrue(((Button) windowField(window, "flashButton")).isDisabled());
+            } finally {
+                window.shutdown();
+            }
+            return null;
+        });
+    }
+
+    /// Boards combine supplier catalogs while supplier filters retain target associations.
+    @Test
+    public void combinesSuppliersWithoutMixingBoardAssociations() throws Exception {
+        runOnJavaFxThread(() -> {
+            ImageEntry shared = new ImageEntry("test", "image-combo", "shared", "1.0.0", null,
+                    "image-combo/shared(1.0.0)", "Shared image",
+                    List.of(new ImageTarget("Sipeed", "board-a", "sd"),
+                            new ImageTarget("Sipeed", "board-a", "emmc"),
+                            new ImageTarget("PLCT", "board-b", "sd")),
+                    "dd-v1", Map.of("disk", "shared.img"), List.of(), StrategySupport.SUPPORTED, List.of());
+            ImageEntry alternate = new ImageEntry("test", "image-combo", "alternate", "1.0.0", null,
+                    "image-combo/alternate(1.0.0)", "Alternate image",
+                    List.of(new ImageTarget("PLCT", "board-a", "sd")),
+                    "dd-v1", Map.of(), List.of(), StrategySupport.SUPPORTED, List.of());
+            ImageEntry unassigned = new ImageEntry("test", "board-image", "other", "1.0.0", null,
+                    "board-image/other(1.0.0)", "Other image", "PLCT", "", "generic", "dd-v1",
+                    Map.of("disk", "other.img"), List.of(), StrategySupport.SUPPORTED);
+            ListView<ImageEntry> list = MainWindow.catalogListView();
+            VBox content = (VBox) MainWindow.operatingSystemSelectionContent("Images", list,
+                    List.of(shared, alternate, unassigned), shared, _ -> {});
+            Scene scene = new Scene(content);
+            scene.getStylesheets().add(applicationStylesheet());
+            content.applyCss();
+            content.layout();
+            @SuppressWarnings("unchecked")
+            MFXComboBox<MainWindow.FilterChoice> boards = (MFXComboBox<MainWindow.FilterChoice>) content.lookup("#image-board-filter");
+            @SuppressWarnings("unchecked")
+            MFXComboBox<MainWindow.FilterChoice> filter = (MFXComboBox<MainWindow.FilterChoice>) content.lookup("#image-supplier-filter");
+            @SuppressWarnings("unchecked")
+            MFXComboBox<MainWindow.FilterChoice> variants = (MFXComboBox<MainWindow.FilterChoice>) content.lookup("#image-variant-filter");
+            assertEquals(3, list.getItems().size());
+            boards.selectItem(new MainWindow.FilterChoice(""));
+            assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("PLCT")), filter.getItems());
+            assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("generic")), variants.getItems());
+            assertSame(unassigned, list.getItems().getFirst());
+            boards.selectFirst();
+            TextField search = (TextField) content.lookup(".selection-search");
+            search.setText("board-b");
+            assertEquals(1, list.getItems().size());
+            assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("board-b")), boards.getItems());
+            var match = list.getItems().getFirst();
+            assertSame(shared, match);
+            list.getSelectionModel().select(match);
+            search.setText("");
+            boards.selectItem(new MainWindow.FilterChoice("board-a"));
+            assertSame(shared, list.getSelectionModel().getSelectedItem());
+            search.setText("board-b");
+            assertTrue(list.getItems().isEmpty());
+            search.setText("");
+            filter.selectItem(new MainWindow.FilterChoice("PLCT"));
+            assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("sd")), variants.getItems());
+            assertNull(list.getSelectionModel().getSelectedItem());
+            assertEquals(List.of(alternate), list.getItems());
+            list.getSelectionModel().selectFirst();
+            CheckBox flashable = (CheckBox) content.lookup(".check-box");
+            flashable.setSelected(true);
+            assertTrue(list.getItems().isEmpty());
+            assertNull(list.getSelectionModel().getSelectedItem());
+            assertEquals("board-a", boards.getSelectedItem().value());
+            assertEquals("PLCT", filter.getSelectedItem().value());
+            assertEquals(List.of(new MainWindow.FilterChoice(null)), variants.getItems());
+            flashable.setSelected(false);
+            filter.selectFirst();
+            assertNull(list.getSelectionModel().getSelectedItem());
+            assertEquals(2, list.getItems().size());
+            boards.selectFirst();
+            variants.selectItem(new MainWindow.FilterChoice("emmc"));
+            assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("board-a")), boards.getItems());
+            assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("Sipeed")), filter.getItems());
+            variants.selectFirst();
+            filter.selectItem(new MainWindow.FilterChoice("Sipeed"));
+            assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("board-a")), boards.getItems());
+            assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("emmc"),
+                    new MainWindow.FilterChoice("sd")), variants.getItems());
+            return null;
+        });
+    }
+
+    /// Switching from a raw file to the catalog cannot carry over the old physical target.
+    @Test
+    public void selectsImageDirectlyAndClearsPreviousDevice(@TempDir Path directory) throws Exception {
+        runOnJavaFxThread(() -> {
+            MainWindow window = new MainWindow(testServices(directory));
+            try {
+                assertFalse(((Node) windowField(window, "catalogSurface")).isDisabled());
+                var field = MainWindow.class.getDeclaredField("state");
+                field.setAccessible(true);
+                Class<?> stateClass = field.getType();
+                var constructor = stateClass.getDeclaredConstructor(ImageEntry.class, Path.class, FlashTarget.class);
+                constructor.setAccessible(true);
+                field.set(window, constructor.newInstance(null, directory.resolve("local.img"),
+                        FlashTarget.blockDevice(blockDevice("old", directory.resolve("target")))));
+                var refresh = MainWindow.class.getDeclaredMethod("refreshState");
+                refresh.setAccessible(true);
+                refresh.invoke(window);
+                assertFalse(((Node) windowField(window, "catalogSurface")).isDisabled());
+                var select = MainWindow.class.getDeclaredMethod("selectCatalogImage", ImageEntry.class);
+                select.setAccessible(true);
+                select.invoke(window, image("board-image", "Catalog image", "generic", "dd-v1", Map.of("disk", "disk.img")));
+                Object state = field.get(window);
+                for (String property : List.of("localImage", "target")) {
+                    var getter = stateClass.getDeclaredMethod(property);
+                    getter.setAccessible(true);
+                    assertNull(getter.invoke(state));
                 }
-                var variants = MainWindow.class.getDeclaredMethod("imageVariants", ImageEntry.class);
-                variants.setAccessible(true);
-                assertEquals("alternate, generic", variants.invoke(window, image));
+                assertFalse(((Node) windowField(window, "catalogSurface")).isDisabled());
+                assertFalse(((Button) windowField(window, "storageButton")).isDisabled());
+                assertTrue(((Button) windowField(window, "flashButton")).isDisabled());
             } finally {
                 window.shutdown();
             }
@@ -357,11 +430,81 @@ public final class MainWindowJavaFxSmokeTest {
         });
     }
 
-    /// Verifies that the operating-system tree filters images and never treats a category as a selection.
+    /// A slow or failed metadata fetch neither locks local-file selection nor discards the selected source.
+    @Test
+    public void localSourceSurvivesCatalogFailure(@TempDir Path directory) throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var finished = new CountDownLatch(1);
+        var base = testServices(directory);
+        new GuiPreferences(base.directories()).writeStartupSafetyWarningAccepted();
+        var repository = new RepositoryService() {
+            /// Simulates the first run without a cached checkout.
+            @Override
+            public boolean hasLocalMetadata() {
+                return false;
+            }
+
+            /// Allows the test to choose a file while the simulated fetch is pending.
+            @Override
+            public OperationResult update(ProgressReporter reporter) throws IOException {
+                entered.countDown();
+                try {
+                    if (!release.await(FX_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                        throw new IOException("Timed out waiting for test");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException(e);
+                }
+                return OperationResult.failure("offline");
+            }
+        };
+        var services = new AppServices(base.directories(), repository, base.images(), base.devices(), base.fastboot(), base.flash());
+        MainWindow window = runOnJavaFxThread(() -> {
+            var result = new MainWindow(services);
+            result.showStartupActions();
+            var loading = (javafx.beans.property.ObjectProperty<?>) windowField(result, "catalogTask");
+            loading.addListener((_, _, task) -> {
+                if (task == null) finished.countDown();
+            });
+            return result;
+        });
+        try {
+            assertTrue(entered.await(FX_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            runOnJavaFxThread(() -> {
+                assertFalse(windowBusy(window).get());
+                assertFalse(((Button) windowField(window, "localImageButton")).isDisabled());
+                var raw = MainWindow.class.getDeclaredMethod("selectRawLocalImage", Path.class);
+                raw.setAccessible(true);
+                raw.invoke(window, directory.resolve("offline.img"));
+                return null;
+            });
+            release.countDown();
+            assertTrue(finished.await(FX_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            runOnJavaFxThread(() -> {
+                assertTrue(((Label) windowField(window, "osValue")).getText().contains("offline.img"));
+                assertFalse(((Button) windowField(window, "storageButton")).isDisabled());
+                new Scene(window.root(), 840, 560);
+                window.root().applyCss();
+                window.root().layout();
+                assertNotNull(window.root().lookup(".catalog-surface .header-button"));
+                return null;
+            });
+        } finally {
+            release.countDown();
+            runOnJavaFxThread(() -> {
+                window.shutdown();
+                return null;
+            });
+        }
+    }
+
+    /// Verifies that the image list filters results without implicitly selecting an image.
     ///
     /// @throws Exception when JavaFX execution fails.
     @Test
-    public void filtersAndSelectsOperatingSystemTree() throws Exception {
+    public void filtersAndSelectsOperatingSystemList() throws Exception {
         runOnJavaFxThread(() -> {
             Locale originalLocale = Messages.locale();
             Messages.setLocale(Locale.ENGLISH);
@@ -379,52 +522,30 @@ public final class MainWindowJavaFxSmokeTest {
                         "dd-v1",
                         Map.of("disk", "ubuntu.raw"));
 
-                TreeView<MainWindow.OperatingSystemTreeNode> treeView = MainWindow.selectionTreeView();
-                Node content = MainWindow.operatingSystemSelectionContent("Choose OS", treeView, List.of(revyos, ubuntu), revyos);
+                ListView<ImageEntry> listView = MainWindow.catalogListView();
+                Node content = MainWindow.operatingSystemSelectionContent("Choose OS", listView, List.of(revyos, ubuntu), revyos, _ -> {});
                 VBox contentBox = assertInstanceOf(VBox.class, content);
                 HBox headerRow = assertInstanceOf(HBox.class, contentBox.getChildren().get(0));
                 TextField searchField = assertInstanceOf(
                         TextField.class,
                         headerRow.getChildren().get(headerRow.getChildren().size() - 1));
 
-                assertEquals(revyos, MainWindow.selectedTreeImage(treeView));
+                assertEquals(revyos, listView.getSelectionModel().getSelectedItem());
 
                 searchField.setText("ubuntu");
-                TreeItem<MainWindow.OperatingSystemTreeNode> root = treeView.getRoot();
-                assertNotNull(root);
-                assertEquals(1, root.getChildren().size());
-                assertEquals("Ubuntu", root.getChildren().getFirst().getValue().name());
+                assertEquals(List.of(ubuntu), listView.getItems());
 
                 // Filtering must not select anything by itself.
-                assertNull(treeView.getSelectionModel().getSelectedItem());
-                assertNull(MainWindow.selectedTreeImage(treeView));
+                assertNull(listView.getSelectionModel().getSelectedItem());
 
                 // Re-filtering must not bring back the image the dialog opened with.
                 searchField.setText("revyos");
-                assertNull(treeView.getSelectionModel().getSelectedItem());
-                assertNull(MainWindow.selectedTreeImage(treeView));
+                assertNull(listView.getSelectionModel().getSelectedItem());
 
-                // A category is not a choice, so selecting one keeps the dialog unconfirmable.
-                searchField.setText("");
-                root = treeView.getRoot();
-                assertNotNull(root);
-                @Nullable TreeItem<MainWindow.OperatingSystemTreeNode> ubuntuCategory = null;
-                for (TreeItem<MainWindow.OperatingSystemTreeNode> categoryItem : root.getChildren()) {
-                    if ("Ubuntu".equals(categoryItem.getValue().name())) {
-                        ubuntuCategory = categoryItem;
-                        break;
-                    }
-                }
-                assertNotNull(ubuntuCategory);
-
-                treeView.getSelectionModel().select(ubuntuCategory);
-                assertNull(MainWindow.selectedTreeImage(treeView));
-
-                TreeItem<MainWindow.OperatingSystemTreeNode> imageItem = ubuntuCategory.getChildren().getFirst();
-                treeView.getSelectionModel().select(imageItem);
-                @Nullable ImageEntry selected = MainWindow.selectedTreeImage(treeView);
-                assertNotNull(selected);
-                assertEquals(ubuntu.atom(), selected.atom());
+                searchField.clear();
+                assertEquals(List.of(revyos, ubuntu), listView.getItems());
+                listView.getSelectionModel().select(ubuntu);
+                assertSame(ubuntu, listView.getSelectionModel().getSelectedItem());
             } finally {
                 Messages.setLocale(originalLocale);
             }
@@ -458,7 +579,7 @@ public final class MainWindowJavaFxSmokeTest {
         });
     }
 
-    /// Verifies that the confirm state follows the current selection of a list and of a tree.
+    /// Verifies that the confirm state follows the current selection of a list.
     ///
     /// @throws Exception when JavaFX execution fails.
     @Test
@@ -474,21 +595,6 @@ public final class MainWindowJavaFxSmokeTest {
 
             listView.getSelectionModel().clearSelection();
             assertFalse(listConfirm.get());
-
-            TreeView<MainWindow.OperatingSystemTreeNode> treeView = MainWindow.selectionTreeView();
-            BooleanBinding treeConfirm = MainWindow.selectionCanConfirm(treeView);
-            assertFalse(treeConfirm.get());
-
-            MainWindow.operatingSystemSelectionContent("Choose OS", treeView, manyImages(), null);
-            assertNull(treeView.getSelectionModel().getSelectedItem());
-            assertFalse(treeConfirm.get());
-
-            TreeItem<MainWindow.OperatingSystemTreeNode> category = treeView.getRoot().getChildren().getFirst();
-            treeView.getSelectionModel().select(category);
-            assertFalse(treeConfirm.get());
-
-            treeView.getSelectionModel().select(category.getChildren().getFirst());
-            assertTrue(treeConfirm.get());
             return null;
         });
     }
@@ -605,42 +711,63 @@ public final class MainWindowJavaFxSmokeTest {
         });
     }
 
-    /// Verifies that a selection dialog asks for a choice until a confirmable item is selected.
-    ///
-    /// @throws Exception when JavaFX execution fails.
+    /// Clearing all filters preserves a visible choice and never creates one from empty results.
     @Test
-    public void showsSelectionRequiredHintUntilAnItemIsChosen() throws Exception {
+    public void resetsCatalogFiltersWithoutSelectingAnImage() throws Exception {
         runOnJavaFxThread(() -> {
-            Locale originalLocale = Messages.locale();
-            Messages.setLocale(Locale.ENGLISH);
-            try {
-                TreeView<MainWindow.OperatingSystemTreeNode> treeView = MainWindow.selectionTreeView();
-                Node content = MainWindow.operatingSystemSelectionContent(
-                        "Choose OS",
-                        treeView,
-                        manyImages(),
-                        null);
-                VBox contentBox = assertInstanceOf(VBox.class, content);
-                assertEquals(3, contentBox.getChildren().size());
-                Label hint = assertInstanceOf(Label.class, contentBox.getChildren().get(2));
-                assertTrue(hint.isVisible());
+            var images = manyImages();
+            var selected = images.getFirst();
+            var list = MainWindow.catalogListView();
+            var changes = new ArrayList<@Nullable ImageEntry>();
+            Node browser = MainWindow.operatingSystemSelectionContent("Catalog", list, images, selected, changes::add);
+            Button reset = (Button) browser.lookup("#catalog-reset-filters");
+            TextField search = (TextField) browser.lookup(".selection-search");
+            CheckBox flashable = (CheckBox) browser.lookup(".catalog-flashable-filter");
+            var menus = List.of("image-board-filter", "image-variant-filter", "image-supplier-filter").stream()
+                    .map(id -> (MFXComboBox<?>) browser.lookup("#" + id)).toList();
+            assertTrue(reset.isDisabled());
+            search.setText(selected.displayName());
+            menus.forEach(menu -> menu.selectIndex(1));
+            flashable.setSelected(true);
+            assertFalse(reset.isDisabled());
+            reset.fire();
+            assertTrue(reset.isDisabled());
+            assertTrue(search.getText().isEmpty());
+            assertFalse(flashable.isSelected());
+            menus.forEach(menu -> assertEquals(new MainWindow.FilterChoice(null), menu.getSelectedItem()));
+            assertSame(selected, list.getSelectionModel().getSelectedItem());
+            assertTrue(changes.isEmpty());
 
-                TreeItem<MainWindow.OperatingSystemTreeNode> category = treeView.getRoot().getChildren().getFirst();
-                treeView.getSelectionModel().select(category.getChildren().getFirst());
-                assertFalse(hint.isVisible());
+            search.setText("no-such-image");
+            assertFalse(reset.isDisabled());
+            reset.fire();
+            assertNull(list.getSelectionModel().getSelectedItem());
+            assertEquals(1, changes.size());
+            assertNull(changes.getFirst());
+            assertEquals(images, list.getItems());
+            return null;
+        });
+    }
 
-                treeView.getSelectionModel().clearSelection();
-                assertTrue(hint.isVisible());
-
-                HBox headerRow = assertInstanceOf(HBox.class, contentBox.getChildren().get(0));
-                TextField searchField = assertInstanceOf(
-                        TextField.class,
-                        headerRow.getChildren().get(headerRow.getChildren().size() - 1));
-                searchField.setText("no-such-image");
-                assertFalse(hint.isVisible());
-            } finally {
-                Messages.setLocale(originalLocale);
-            }
+    /// Rebuilding a filtered list cannot activate a neighboring image or clear a still-visible selection.
+    @Test
+    public void catalogFilterReportsOnlyEffectiveSelectionChanges() throws Exception {
+        runOnJavaFxThread(() -> {
+            var images = manyImages();
+            var list = MainWindow.catalogListView();
+            var changes = new java.util.ArrayList<@Nullable ImageEntry>();
+            Node browser = MainWindow.operatingSystemSelectionContent("Catalog", list, images, null, changes::add);
+            list.getSelectionModel().select(list.getItems().getFirst());
+            assertEquals(1, changes.size());
+            var selected = list.getSelectionModel().getSelectedItem();
+            TextField search = (TextField) browser.lookup(".selection-search");
+            search.setText("ubuntu");
+            assertSame(selected, list.getSelectionModel().getSelectedItem());
+            assertEquals(1, changes.size());
+            search.setText("no-such-board");
+            assertNull(list.getSelectionModel().getSelectedItem());
+            assertEquals(2, changes.size());
+            assertNull(changes.getLast());
             return null;
         });
     }
@@ -661,29 +788,29 @@ public final class MainWindowJavaFxSmokeTest {
                         "dd-v1",
                         Map.of("disk", "revyos.raw"));
 
-                TreeView<MainWindow.OperatingSystemTreeNode> treeView = MainWindow.selectionTreeView();
+                ListView<ImageEntry> listView = MainWindow.catalogListView();
                 Node content = MainWindow.operatingSystemSelectionContent(
                         "Choose OS",
-                        treeView,
+                        listView,
                         List.of(revyos),
-                        revyos);
+                        revyos, _ -> {});
                 VBox contentBox = assertInstanceOf(VBox.class, content);
 
                 HBox headerRow = assertInstanceOf(HBox.class, contentBox.getChildren().get(0));
                 TextField searchField = assertInstanceOf(
                         TextField.class,
                         headerRow.getChildren().get(headerRow.getChildren().size() - 1));
-                StackPane selectionArea = assertInstanceOf(StackPane.class, contentBox.getChildren().get(1));
+                StackPane selectionArea = assertInstanceOf(StackPane.class, contentBox.getChildren().get(2));
                 assertEquals(2, selectionArea.getChildren().size());
                 VBox emptyHint = assertInstanceOf(VBox.class, selectionArea.getChildren().get(1));
 
-                BooleanBinding canConfirm = MainWindow.selectionCanConfirm(treeView);
+                BooleanBinding canConfirm = MainWindow.selectionCanConfirm(listView);
                 assertTrue(canConfirm.get());
                 assertFalse(emptyHint.isVisible());
 
                 searchField.setText("no-such-image");
 
-                assertNull(MainWindow.selectedTreeImage(treeView));
+                assertNull(listView.getSelectionModel().getSelectedItem());
                 assertFalse(canConfirm.get());
                 assertTrue(emptyHint.isVisible());
             } finally {
@@ -713,33 +840,75 @@ public final class MainWindowJavaFxSmokeTest {
             assertFalse(target.blockDevices().isEmpty());
             assertEquals(boot, target.blockDevices().get("boot"));
             assertEquals(root, target.blockDevices().get("root"));
+            selectors.get("root").setValue(boot);
+            assertNull(window.partitionTargetSelection(selectors));
             return null;
         });
     }
 
-    /// Verifies that the operating-system tree keeps a visible vertical scrollbar.
+    /// Verifies that the operating-system list keeps a visible vertical scrollbar.
     ///
     /// @throws Exception when JavaFX execution fails.
     @Test
-    public void showsOperatingSystemTreeScrollbar() throws Exception {
+    public void showsOperatingSystemListScrollbar() throws Exception {
         runOnJavaFxThread(() -> {
-            TreeView<MainWindow.OperatingSystemTreeNode> treeView = MainWindow.selectionTreeView();
-            Node content = MainWindow.operatingSystemSelectionContent("Choose OS", treeView, manyImages(), null);
+            ListView<ImageEntry> listView = MainWindow.catalogListView();
+            Node content = MainWindow.operatingSystemSelectionContent("Choose OS", listView, manyImages(), null, _ -> {});
             Parent parent = assertInstanceOf(Parent.class, content);
-            Scene scene = new Scene(parent);
+            Scene scene = new Scene(parent, 800, 400);
+            parent.resize(800, 400);
             @Nullable String stylesheet = applicationStylesheet();
             assertNotNull(stylesheet);
             scene.getStylesheets().add(stylesheet);
 
             parent.applyCss();
             parent.layout();
-            treeView.applyCss();
-            treeView.layout();
+            listView.applyCss();
+            listView.layout();
 
-            @Nullable ScrollBar verticalScrollBar = verticalScrollBar(treeView);
+            @Nullable ScrollBar verticalScrollBar = verticalScrollBar(listView);
             assertNotNull(verticalScrollBar);
             assertTrue(verticalScrollBar.prefWidth(-1.0) > 0.0);
             assertTrue(verticalScrollBar.isVisible());
+            return null;
+        });
+    }
+
+    /// Checks the actual popup labels, not the editor that displays the current selection.
+    @Test
+    public void showsReadableComboPopupOptions(@TempDir Path directory) throws Exception {
+        runOnJavaFxThread(() -> {
+            Platform.setImplicitExit(false);
+            MainWindow window = new MainWindow(testServices(directory));
+            window.showHomeCatalog(new MainWindow.CatalogLoadResult(manyImages(), Map.of()));
+            Stage owner = new Stage();
+            try {
+                var scene = new Scene(window.root(), 840, 560);
+                scene.getStylesheets().add(applicationStylesheet());
+                owner.setScene(scene);
+                owner.show();
+                var selector = (MFXComboBox<?>) scene.lookup("#image-board-filter");
+                selector.show();
+                var popup = javafx.stage.Window.getWindows().stream()
+                        .filter(w -> w instanceof javafx.stage.PopupWindow p && p.getOwnerWindow() == owner)
+                        .findFirst().orElseThrow();
+                Parent content = popup.getScene().getRoot();
+                content.applyCss();
+                content.layout();
+                Set<String> options = new java.util.HashSet<>();
+                for (Node cell : content.lookupAll(".mfx-combo-box-cell")) {
+                    Label label = assertInstanceOf(Label.class, cell.lookup(".label"));
+                    options.add(label.getText());
+                    assertTrue(((Color) label.getTextFill()).getBrightness() < 0.6, label.getText());
+                    cell.pseudoClassStateChanged(PseudoClass.getPseudoClass("hover"), true);
+                    content.applyCss();
+                    assertTrue(((Color) label.getTextFill()).getBrightness() < 0.6, label.getText());
+                }
+                assertEquals(Set.of(Messages.get("gui.image.allHardware"), "test-board"), options);
+            } finally {
+                owner.hide();
+                window.shutdown();
+            }
             return null;
         });
     }
@@ -800,9 +969,6 @@ public final class MainWindowJavaFxSmokeTest {
             parent.layout();
 
             Color primary = Color.web("#0a2c7e");
-            LinearGradient background = assertInstanceOf(LinearGradient.class, parent.getBackground().getFills().getFirst().getFill());
-            assertEquals(Color.web("#d9e0f3"), background.getStops().getFirst().getColor());
-            assertEquals(Color.web("#f5f5f7"), background.getStops().getLast().getColor());
             assertEquals(primary, action.getBackground().getFills().getFirst().getFill());
             assertEquals(Color.WHITE, action.getTextFill());
             assertEquals(Color.web("#f4eedb"), secondary.getBackground().getFills().getFirst().getFill());
@@ -1140,6 +1306,186 @@ public final class MainWindowJavaFxSmokeTest {
                 MainWindow.initialPhaseProgressStages(fastbootImage, FlashTarget.fastbootDevice(fastboot)));
     }
 
+    /// Navigating backward preserves both choices, but a different source invalidates the destination.
+    @Test
+    public void reviewsOnlyExplicitlySelectedDevices(@TempDir Path directory) throws Exception {
+        runOnJavaFxThread(() -> {
+            MainWindow window = new MainWindow(testServices(directory));
+            try {
+                window.showHomeCatalog(new MainWindow.CatalogLoadResult(manyImages(), Map.of()));
+                var images = (ListView<?>) windowField(window, "catalogList");
+                images.getSelectionModel().selectFirst();
+                var devices = MainWindow.class.getDeclaredMethod("showStorageDevices", List.class);
+                Scene scene = new Scene(window.root(), 840, 560);
+                scene.getStylesheets().add(applicationStylesheet());
+                window.root().applyCss();
+                devices.setAccessible(true);
+                devices.invoke(window, List.of(blockDevice("example", directory.resolve("target.raw"))));
+                var next = (Button) windowField(window, "storageButton");
+                var review = (Button) windowField(window, "reviewButton");
+                var flash = (Button) windowField(window, "flashButton");
+                next.fire();
+                assertTrue(((Node) windowField(window, "targetPage")).isVisible());
+                Node targetBody = (Node) windowField(window, "targetBody");
+                boolean reducedMotion = Platform.getPreferences().isReducedMotion();
+                assertEquals(reducedMotion ? 0 : 8, targetBody.getTranslateX());
+                assertTrue(review.isDisabled());
+                window.root().applyCss();
+                window.root().layout();
+                var choice = (RadioButton) window.root().lookup(".target-choice");
+                Node surface = (Node) windowField(window, "deviceSurface");
+                assertNull(surface.lookup(".selection-search"));
+                assertTrue(choice.getLayoutBounds().getHeight() < scene.getHeight() / 3);
+                assertFalse(choice.isSelected());
+                choice.fire();
+                assertFalse(review.isDisabled());
+                var actionBounds = review.localToScene(review.getLayoutBounds());
+                review.fire();
+                assertEquals(0, targetBody.getTranslateX());
+                assertEquals(1, targetBody.getOpacity());
+                window.root().applyCss();
+                window.root().layout();
+                assertTrue(((Node) windowField(window, "reviewPage")).isVisible());
+                assertNotNull(window.root().lookup(".confirmation-warning"));
+                var flashBounds = flash.localToScene(flash.getLayoutBounds());
+                assertEquals(actionBounds.getMaxY(), flashBounds.getMaxY(), 1);
+                assertEquals(actionBounds.getMaxX(), flashBounds.getMaxX(), 1);
+                assertTrue(flash.isDisabled());
+                var checked = (CheckBox) windowField(window, "targetConfirmed");
+                checked.fire();
+                assertFalse(flash.isDisabled());
+                var steps = (List<?>) windowField(window, "stepButtons");
+                Node reviewPage = (Node) windowField(window, "reviewPage");
+                Button backToTarget = (Button) reviewPage.lookup(".header-button");
+                assertEquals(Messages.get("gui.wizard.back"), backToTarget.getText());
+                backToTarget.fire();
+                assertEquals(reducedMotion ? 0 : -8, targetBody.getTranslateX());
+                assertSame(choice, window.root().lookup(".target-choice"));
+                assertTrue(choice.isSelected());
+                review.fire();
+                assertFalse(checked.isSelected());
+                assertTrue(flash.isDisabled());
+                ((Button) steps.get(1)).fire();
+                devices.invoke(window, List.of(blockDevice("a", directory.resolve("a.raw")),
+                        blockDevice("b", directory.resolve("b.raw"))));
+                ((RadioButton) surface.lookup(".target-choice")).fire();
+                TextField search = (TextField) surface.lookup(".selection-search");
+                search.setText("missing-device");
+                assertTrue(review.isDisabled());
+                search.clear();
+                assertTrue(review.isDisabled());
+                Button backToImage = (Button) review.getParent().lookup(".header-button");
+                assertEquals(Messages.get("gui.wizard.back"), backToImage.getText());
+                backToImage.fire();
+                assertEquals(0, images.getSelectionModel().getSelectedIndex());
+                images.getSelectionModel().select(1);
+                assertTrue(review.isDisabled());
+                assertNull(window.root().lookup(".target-choice"));
+            } finally {
+                window.shutdown();
+            }
+            return null;
+        });
+    }
+
+    /// Scanning and scrolling the results never move the forward action away from its image-page position.
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 32})
+    public void keepsNextFixedDuringDeviceScan(int count, @TempDir Path directory) throws Exception {
+        var base = testServices(directory);
+        var devices = java.util.stream.IntStream.range(0, count)
+                .mapToObj(i -> blockDevice("device-" + i, directory.resolve(i + ".raw"))).toList();
+        var services = new AppServices(base.directories(), base.repository(), base.images(),
+                () -> devices, base.fastboot(), base.flash());
+        MainWindow window = runOnJavaFxThread(() -> new MainWindow(services));
+        CountDownLatch finished = new CountDownLatch(1);
+        try {
+            var expected = runOnJavaFxThread(() -> {
+                Scene scene = new Scene(window.root(), 840, 560);
+                scene.getStylesheets().add(applicationStylesheet());
+                window.showHomeCatalog(new MainWindow.CatalogLoadResult(manyImages(), Map.of()));
+                ((ListView<?>) windowField(window, "catalogList")).getSelectionModel().selectFirst();
+                window.root().applyCss();
+                window.root().layout();
+                Button next = (Button) windowField(window, "storageButton");
+                var bounds = next.localToScene(next.getLayoutBounds());
+                windowBusy(window).addListener((_, _, busy) -> {
+                    if (!busy) finished.countDown();
+                });
+                next.fire();
+                window.root().applyCss();
+                window.root().layout();
+                var spinner = assertInstanceOf(javafx.scene.control.ProgressIndicator.class,
+                        window.root().lookup(".device-scroll .progress-indicator"));
+                assertTrue(spinner.isIndeterminate());
+                assertFalse(spinner.isDisabled());
+                Button review = (Button) windowField(window, "reviewButton");
+                assertEquals(bounds, review.localToScene(review.getLayoutBounds()));
+                assertTrue(review.isDisabled());
+                assertTrue(review.getParent().lookup(".header-button").isDisabled());
+                return bounds;
+            });
+            assertTrue(finished.await(FX_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            runOnJavaFxThread(() -> {
+                window.root().applyCss();
+                window.root().layout();
+                var scroll = (javafx.scene.control.ScrollPane) window.root().lookup(".device-scroll");
+                assertNull(scroll.lookup(".progress-indicator"));
+                assertEquals(count, scroll.getContent().lookupAll(".target-choice").size());
+                if (count == 32) {
+                    assertTrue(scroll.getContent().getLayoutBounds().getHeight() > scroll.getViewportBounds().getHeight());
+                    scroll.setVvalue(scroll.getVmax());
+                    window.root().layout();
+                }
+                Button review = (Button) windowField(window, "reviewButton");
+                assertEquals(expected, review.localToScene(review.getLayoutBounds()));
+                assertTrue(review.isDisabled());
+                return null;
+            });
+        } finally {
+            runOnJavaFxThread(() -> {
+                window.shutdown();
+                return null;
+            });
+        }
+    }
+
+    /// Widening the sidebar gives a long image name more space without obscuring the catalog.
+    @ParameterizedTest
+    @ValueSource(ints = {840, 1180})
+    public void resizesWizardSummary(int width, @TempDir Path directory) throws Exception {
+        runOnJavaFxThread(() -> {
+            MainWindow window = new MainWindow(testServices(directory));
+            try {
+                ImageEntry entry = image("bianbu", "Official Bianbu Desktop Image for Test Board",
+                        "generic", "dd-v1", Map.of("disk", "disk.img"));
+                window.showHomeCatalog(new MainWindow.CatalogLoadResult(List.of(entry), Map.of()));
+                Scene scene = new Scene(window.root(), width, 650);
+                scene.getStylesheets().add(applicationStylesheet());
+                ((ListView<?>) windowField(window, "catalogList")).getSelectionModel().selectFirst();
+                window.root().applyCss();
+                window.root().layout();
+                SplitPane split = (SplitPane) window.root().lookup(".workflow");
+                Node rail = split.getItems().getFirst();
+                Label summary = (Label) windowField(window, "osValue");
+                split.setDividerPosition(0, 0);
+                window.root().layout();
+                double narrow = summary.getWidth();
+                assertTrue(narrow < summary.prefWidth(-1));
+                split.setDividerPosition(0, 1);
+                window.root().layout();
+                assertTrue(summary.getWidth() > narrow + 30);
+                assertTrue(summary.localToScene(summary.getLayoutBounds()).getMaxX()
+                        <= rail.localToScene(rail.getLayoutBounds()).getMaxX());
+                assertTrue(split.getItems().getLast().getLayoutBounds().getWidth() >= 540);
+                assertTrue(split.localToScene(split.getLayoutBounds()).getMaxX() <= width);
+            } finally {
+                window.shutdown();
+            }
+            return null;
+        });
+    }
+
     /// Keeps a single-line footer stable across progress changes, scrolling, and flash-view transitions.
     ///
     /// @param width available window width.
@@ -1151,6 +1497,7 @@ public final class MainWindowJavaFxSmokeTest {
         runOnJavaFxThread(() -> {
             MainWindow window = new MainWindow(testServices(directory));
             try {
+                window.showHomeCatalog(new MainWindow.CatalogLoadResult(manyImages(), Map.of()));
                 Scene scene = new Scene(window.root(), width, width == 840 ? 560 : 700);
                 scene.getStylesheets().add(applicationStylesheet());
                 Label status = assertInstanceOf(Label.class, windowField(window, "statusLabel"));
@@ -1169,17 +1516,29 @@ public final class MainWindowJavaFxSmokeTest {
                 assertTrue(headerHeight <= 130);
                 assertEquals(32, footer.getLayoutBounds().getHeight(), 0.5);
                 assertEquals(scene.getHeight(), footer.localToScene(footer.getLayoutBounds()).getMaxY(), 0.5);
-                assertTrue(flash.getParent().getParent().isVisible());
+                assertNull(flash.getParent());
                 assertFalse(cancel.getParent().getParent().isVisible());
                 assertAbove(header, workflow);
                 assertAbove(workflow, footer);
-                Node localOption = window.root().lookup(".independent-option-row");
-                Node firstStep = window.root().lookup(".step-row");
-                assertEquals(firstStep.localToScene(firstStep.getLayoutBounds()).getMinY(),
-                        localOption.localToScene(localOption.getLayoutBounds()).getMinY(), 0.5);
-                Label badge = assertInstanceOf(Label.class, window.root().lookup(".step-badge"));
-                assertEquals(Color.WHITE, badge.getTextFill());
-                assertEquals(34, badge.getWidth(), 0.5);
+                Node catalog = window.root().lookup(".catalog-surface");
+                Node rail = window.root().lookup(".wizard-rail");
+                assertTrue(rail.localToScene(rail.getLayoutBounds()).getMaxX()
+                        < catalog.localToScene(catalog.getLayoutBounds()).getMinX());
+                assertAbove(catalog, footer);
+                var local = (Button) windowField(window, "localImageButton");
+                var download = (Button) windowField(window, "downloadOsButton");
+                var next = (Button) windowField(window, "storageButton");
+                assertAbove(catalog, local);
+                assertTrue(next.isDisabled());
+                var list = (ListView<?>) windowField(window, "catalogList");
+                list.getSelectionModel().selectFirst();
+                assertFalse(next.isDisabled());
+                assertTrue(download.isManaged());
+                assertTrue(((Node) windowField(window, "imagePage")).isVisible());
+                assertFalse(((Node) windowField(window, "targetPage")).isVisible());
+                list.getSelectionModel().clearSelection();
+                assertFalse(download.isManaged());
+
                 String detail = "Writing https://example.invalid/" + "long-image-directory/".repeat(20) + "root.img";
                 status.setText(detail);
                 progress.setVisible(true);
@@ -1201,7 +1560,7 @@ public final class MainWindowJavaFxSmokeTest {
                 refresh.setAccessible(true);
                 flashing.setBoolean(window, true);
                 refresh.invoke(window);
-                assertFalse(flash.getParent().getParent().isVisible());
+                assertFalse(((Node) windowField(window, "imagePage")).isVisible());
                 assertTrue(cancel.getParent().getParent().isVisible());
 
                 var update = MainWindow.class.getDeclaredMethod("updatePhaseProgress", long.class, ProgressEvent.class);
@@ -2214,12 +2573,12 @@ public final class MainWindowJavaFxSmokeTest {
         return selector;
     }
 
-    /// Finds the vertical scrollbar inside a tree view.
+    /// Finds the vertical scrollbar inside a list view.
     ///
-    /// @param treeView tree view.
+    /// @param listView list view.
     /// @return vertical scrollbar, or null when no scrollbar exists.
-    private static @Nullable ScrollBar verticalScrollBar(TreeView<?> treeView) {
-        Set<Node> scrollBars = treeView.lookupAll(".scroll-bar");
+    private static @Nullable ScrollBar verticalScrollBar(ListView<?> listView) {
+        Set<Node> scrollBars = listView.lookupAll(".scroll-bar");
         for (Node node : scrollBars) {
             if (node instanceof ScrollBar scrollBar && scrollBar.getOrientation() == Orientation.VERTICAL) {
                 return scrollBar;
@@ -2236,7 +2595,7 @@ public final class MainWindowJavaFxSmokeTest {
         return stylesheet == null ? null : stylesheet.toExternalForm();
     }
 
-    /// Creates enough image entries to require scrolling in the operating-system tree.
+    /// Creates enough image entries to require scrolling in the operating-system list.
     ///
     /// @return image list.
     private static @Unmodifiable List<ImageEntry> manyImages() {

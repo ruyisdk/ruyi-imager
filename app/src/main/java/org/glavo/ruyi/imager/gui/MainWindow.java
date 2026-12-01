@@ -4,13 +4,18 @@
 package org.glavo.ruyi.imager.gui;
 
 import javafx.animation.Animation;
+import javafx.animation.Interpolator;
 import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
+import javafx.beans.InvalidationListener;
 import javafx.beans.Observable;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ObservableBooleanValue;
@@ -25,15 +30,19 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.Cell;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Control;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.RadioButton;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
-import javafx.scene.control.TreeCell;
-import javafx.scene.control.TreeItem;
-import javafx.scene.control.TreeView;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
@@ -42,6 +51,8 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -105,7 +116,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -113,17 +123,18 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import static org.glavo.ruyi.imager.gui.GuiSelectionRules.catalogImageFlashable;
-import static org.glavo.ruyi.imager.gui.GuiSelectionRules.compatibleTarget;
 import static org.glavo.ruyi.imager.gui.GuiSelectionRules.partitionTargetsReady;
 import static org.glavo.ruyi.imager.gui.GuiSelectionRules.supportedTargets;
 import static org.glavo.ruyi.imager.gui.GuiSelectionRules.targetPreparablyMounted;
@@ -147,28 +158,6 @@ public final class MainWindow {
     /// Binary size units used by storage device summaries.
     private static final @Unmodifiable List<String> SIZE_UNITS = List.of("B", "KiB", "MiB", "GiB", "TiB");
 
-    /// Operating system category aliases recognized from Ruyi image metadata.
-    private static final @Unmodifiable List<OperatingSystemCategoryAlias> OPERATING_SYSTEM_CATEGORY_ALIASES = List.of(
-            new OperatingSystemCategoryAlias("revyos", "RevyOS"),
-            new OperatingSystemCategoryAlias("ubuntu", "Ubuntu"),
-            new OperatingSystemCategoryAlias("debian", "Debian"),
-            new OperatingSystemCategoryAlias("openwrt", "OpenWrt"),
-            new OperatingSystemCategoryAlias("openbsd", "OpenBSD"),
-            new OperatingSystemCategoryAlias("freebsd", "FreeBSD"),
-            new OperatingSystemCategoryAlias("openkylin", "openKylin"),
-            new OperatingSystemCategoryAlias("fedora", "Fedora"),
-            new OperatingSystemCategoryAlias("archlinux", "Arch Linux"),
-            new OperatingSystemCategoryAlias("arch", "Arch Linux"),
-            new OperatingSystemCategoryAlias("alpine", "Alpine Linux"),
-            new OperatingSystemCategoryAlias("gentoo", "Gentoo"),
-            new OperatingSystemCategoryAlias("deepin", "deepin"),
-            new OperatingSystemCategoryAlias("android", "Android"),
-            new OperatingSystemCategoryAlias("buildroot", "Buildroot"),
-            new OperatingSystemCategoryAlias("rtthread", "RT-Thread"),
-            new OperatingSystemCategoryAlias("zephyr", "Zephyr"),
-            new OperatingSystemCategoryAlias("u-boot", "U-Boot"),
-            new OperatingSystemCategoryAlias("uboot", "U-Boot"));
-
     /// Fixed width used by modal selection lists.
     private static final double SELECTION_LIST_WIDTH = 640.0;
 
@@ -185,10 +174,7 @@ public final class MainWindow {
     private static final String HEADER_LOGO_RESOURCE = "/ruyi-logo-128.png";
 
     /// Rendered logo size used in the application header.
-    private static final double HEADER_LOGO_SIZE = 58.0;
-
-    /// Fixed width used by the independent local-image option.
-    private static final double LOCAL_IMAGE_OPTION_WIDTH = 340.0;
+    private static final double HEADER_LOGO_SIZE = 36.0;
 
     /// Core services shared with the CLI.
     private final AppServices services;
@@ -216,7 +202,7 @@ public final class MainWindow {
     private final BorderPane root;
 
     /// Current user selections.
-    private WizardState state = new WizardState(null, null, null, null, null);
+    private WizardState state = new WizardState(null, null, null);
 
     /// Status text shown in the top bar.
     private final Label statusLabel = new Label();
@@ -230,8 +216,33 @@ public final class MainWindow {
     /// Progress rows keyed by stage identifier for the active flash operation.
     private final LinkedHashMap<String, PhaseProgressRow> phaseProgressRows = new LinkedHashMap<>();
 
-    /// Selection controls shown before a flash operation starts.
-    private final VBox selectionControlsBox = new VBox(14);
+    /// Current page of the flashing workflow.
+    private WizardStep step = WizardStep.IMAGE;
+
+    /// Main content for each step; switching pages preserves selection and scroll position.
+    private final VBox imagePage = new VBox(12);
+    /// Device enumeration and partition editors for the current image.
+    private final StackPane deviceSurface = new StackPane();
+    /// Device page, including refresh and forward navigation.
+    private final VBox targetPage = new VBox(12);
+    /// Destructive-operation review, or the result after writing.
+    private final VBox reviewPage = new VBox(16);
+    /// Target page content above the stationary navigation bar.
+    private final VBox targetBody = new VBox(12);
+    /// Review content above the stationary warning and write controls.
+    private final VBox reviewBody = new VBox(16);
+    /// Entrance animation shared by explicit wizard navigation.
+    private final Timeline stepTransition = new Timeline();
+    /// Body to restore if another navigation interrupts its entrance.
+    private @Nullable Node transitioningBody;
+    /// Step indicators, in navigation order.
+    private final List<Button> stepButtons = new ArrayList<>();
+    /// Advances from target selection to review without writing.
+    private final Button reviewButton = localizedButton("gui.wizard.next");
+    /// Refreshes target enumeration without implicitly restoring a selection.
+    private final Button refreshDevices = localizedButton("gui.wizard.refresh");
+    /// Whether the final page is displaying a completed operation.
+    private boolean showingResult;
 
     /// Compact flash progress surface shown while a flash operation is running.
     private final VBox activeFlashBox = new VBox(16);
@@ -239,22 +250,28 @@ public final class MainWindow {
     /// Generation token used to ignore late progress events from a finished flash task.
     private long phaseProgressGeneration;
 
-    /// Manufacturer selection summary.
-    private final Label manufacturerValue = new Label();
-
-    /// Board selection summary.
-    private final Label boardValue = new Label();
-
     /// Operating system selection summary.
     private final Label osValue = new Label();
 
-    /// Local image selection summary.
-    private final Label localImageValue = new Label();
+    /// Holds the catalog or its inline loading and error state.
+    private final StackPane catalogSurface = new StackPane();
+
+    /// Current catalog browser, absent before the first successful load.
+    private @Nullable ListView<ImageEntry> catalogList;
+
+    /// Background catalog load, independent of foreground flash and local-file operations.
+    private final ObjectProperty<@Nullable Task<CatalogLoadResult>> catalogTask = new SimpleObjectProperty<>();
+
+    /// Snapshot displayed by the persistent catalog browser.
+    private @Nullable CatalogLoadResult displayedCatalog;
+
+    /// Last complete local snapshot for file matching during repository synchronization.
+    private volatile @Nullable ImageCatalog localCatalog;
 
     /// Storage selection summary.
     private final Label storageValue = new Label();
 
-    /// Target step title.
+    /// Header describing the target type required by the source.
     private final Label targetTitle = new Label();
 
     /// Active flash manufacturer summary.
@@ -269,16 +286,7 @@ public final class MainWindow {
     /// Active flash target summary.
     private final Label activeTargetValue = new Label();
 
-    /// Manufacturer selection button.
-    private final Button manufacturerButton = localizedButton("gui.button.chooseManufacturer");
-
-    /// Board selection button.
-    private final Button boardButton = localizedButton("gui.button.chooseBoard");
-
-    /// Operating system selection button.
-    private final Button osButton = localizedButton("gui.button.chooseOs");
-
-    /// Catalog image download button shown next to the operating system selection button.
+    /// Optional download action for the selected catalog image.
     private final Button downloadOsButton = localizedButton("gui.button.downloadOs");
 
     /// Local image selection button.
@@ -290,8 +298,8 @@ public final class MainWindow {
     /// Suppresses completion dialogs after the user cancels local-image preparation.
     private boolean localImageCancellationRequested;
 
-    /// Target selection button.
-    private final Button storageButton = new MFXButton();
+    /// Advances from image selection without touching a device.
+    private final Button storageButton = localizedButton("gui.wizard.next");
 
     /// Settings button.
     private final Button settingsButton = localizedButton("gui.button.settings");
@@ -300,7 +308,10 @@ public final class MainWindow {
     private final AtomicBoolean automaticMetadataUpdateAttempted = new AtomicBoolean();
 
     /// Flash action button.
-    private final Button flashButton = localizedButton("gui.button.flash");
+    private final Button flashButton = localizedButton("gui.wizard.start");
+
+    /// Each visit to the review page requires a new acknowledgement of the destination.
+    private final CheckBox targetConfirmed = new CheckBox();
 
     /// Cancel action shown while a flash operation is active.
     private final Button cancelFlashButton = localizedButton("gui.button.cancelFlash");
@@ -387,6 +398,12 @@ public final class MainWindow {
                         ? downloadPausedMessage(downloadCurrentBytes, downloadTotalBytes)
                         : Messages.get("gui.status.ready"));
             }
+            if (displayedCatalog != null && catalogTask.get() == null && !closing) {
+                showHomeCatalog(displayedCatalog);
+            }
+            if (step == WizardStep.REVIEW && !showingResult && !flashInProgress && state.target() != null) {
+                showWriteReview();
+            }
             refreshState();
         });
         statusLabel.setText(Messages.get("gui.status.ready"));
@@ -446,6 +463,9 @@ public final class MainWindow {
         }
         applicationUpdateSchedulingStarted = true;
         showStartupSafetyWarningIfNeeded();
+        if (!closing) {
+            loadHomeCatalog(CatalogRefresh.IF_STALE);
+        }
         if (!closing && updateChecker.current().applicationUpdatesEnabled()) {
             applicationUpdateTimer.setCycleCount(Animation.INDEFINITE);
             applicationUpdateTimer.play();
@@ -557,13 +577,6 @@ public final class MainWindow {
         Label title = localizedLabel("app.title");
         title.getStyleClass().add("app-title");
 
-        Label subtitle = localizedLabel("gui.header.subtitle");
-        subtitle.getStyleClass().add("app-subtitle");
-
-        VBox titleText = new VBox(2, title, subtitle);
-        titleText.setMinWidth(0);
-        titleText.getStyleClass().add("app-title-text");
-
         settingsButton.setOnAction(_ -> showSettings());
         settingsButton.getStyleClass().add("header-button");
         settingsButton.setMinWidth(Region.USE_PREF_SIZE);
@@ -571,7 +584,7 @@ public final class MainWindow {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox titleRow = new HBox(16, createHeaderLogo(), titleText, spacer, settingsButton);
+        HBox titleRow = new HBox(16, createHeaderLogo(), title, spacer, settingsButton);
         titleRow.setAlignment(Pos.CENTER_LEFT);
         titleRow.getStyleClass().add("app-header");
         return titleRow;
@@ -659,12 +672,7 @@ public final class MainWindow {
     /// Creates the guided workflow controls.
     ///
     /// @return workflow node.
-    private VBox createWorkflow() {
-        manufacturerButton.setOnAction(_ -> chooseManufacturer());
-
-        boardButton.setOnAction(_ -> chooseBoard());
-
-        osButton.setOnAction(_ -> chooseOperatingSystem());
+    private SplitPane createWorkflow() {
         downloadOsButton.setOnAction(_ -> downloadSelectedImage());
 
         localImageButton.setOnAction(_ -> {
@@ -680,18 +688,21 @@ public final class MainWindow {
             }
         });
 
-        storageButton.setOnAction(_ -> chooseStorage());
+        storageButton.setOnAction(_ -> goToStep(WizardStep.TARGET));
+        reviewButton.setOnAction(_ -> goToStep(WizardStep.REVIEW));
+        refreshDevices.setOnAction(_ -> chooseStorage());
 
         flashButton.setOnAction(_ -> flash());
+        targetConfirmed.textProperty().bind(Messages.binding("gui.wizard.targetChecked"));
+        targetConfirmed.setOnAction(_ -> refreshState());
         cancelFlashButton.setOnAction(_ -> requestFlashCancellation());
 
         localImageButton.getStyleClass().add("secondary-action-button");
         flashButton.getStyleClass().add("primary-action-button");
         cancelFlashButton.getStyleClass().add("cancel-flash-button");
-        targetTitle.getStyleClass().add("step-title");
-
-        HBox writeActions = new HBox(flashButton);
-        writeActions.getStyleClass().add("write-actions");
+        storageButton.getStyleClass().add("step-button");
+        downloadOsButton.getStyleClass().add("header-button");
+        downloadOsButton.managedProperty().bind(downloadOsButton.visibleProperty());
 
         phaseProgressBox.getStyleClass().add("phase-progress-box");
         phaseProgressBox.setVisible(false);
@@ -699,69 +710,178 @@ public final class MainWindow {
         phaseProgressBox.setFillWidth(true);
         phaseProgressBox.setMaxWidth(Double.MAX_VALUE);
 
-        Label catalogTitle = localizedLabel("gui.choice.catalog");
-        catalogTitle.getStyleClass().add("choice-title");
-        catalogTitle.setAlignment(Pos.CENTER);
-        catalogTitle.setMaxWidth(Double.MAX_VALUE);
+        catalogSurface.getStyleClass().add("catalog-surface");
+        catalogSurface.setMinHeight(110);
+        VBox.setVgrow(catalogSurface, Priority.ALWAYS);
+        catalogSurface.getChildren().setAll(loadingView(localizedLabel("gui.progress.loadingCatalog")));
 
-        VBox catalogSteps = new VBox(12,
-                createStep("1", "gui.step.manufacturer", manufacturerValue, manufacturerButton),
-                createStep("2", "gui.step.board", boardValue, boardButton),
-                createStep("3", "gui.step.os", osValue, osButton, downloadOsButton));
+        reviewButton.getStyleClass().add("step-button");
+        refreshDevices.getStyleClass().add("header-button");
+        imagePage.getChildren().setAll(catalogSurface, wizardActions(localImageButton, downloadOsButton, storageButton));
+        targetTitle.getStyleClass().add("step-title");
+        Region targetHeaderSpacer = new Region();
+        HBox.setHgrow(targetHeaderSpacer, Priority.ALWAYS);
+        HBox targetHeader = new HBox(10, targetTitle, targetHeaderSpacer, refreshDevices);
+        targetHeader.setAlignment(Pos.CENTER_LEFT);
+        deviceSurface.setAlignment(Pos.TOP_LEFT);
+        deviceSurface.setMinHeight(Region.USE_PREF_SIZE);
+        ScrollPane devices = wizardPageScroll(deviceSurface);
+        devices.getStyleClass().add("device-scroll");
+        VBox.setVgrow(targetBody, Priority.ALWAYS);
+        VBox.setVgrow(reviewBody, Priority.ALWAYS);
+        targetBody.getChildren().setAll(targetHeader, devices);
+        targetPage.getChildren().setAll(targetBody, wizardActions(backButton(WizardStep.IMAGE), reviewButton));
+        reviewPage.setAlignment(Pos.TOP_LEFT);
 
-        VBox catalogFlow = new VBox(12,
-                catalogTitle,
-                catalogSteps);
-        catalogFlow.getStyleClass().add("catalog-choice");
-        catalogFlow.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(catalogFlow, Priority.ALWAYS);
-
-        Label localTitle = localizedLabel("gui.choice.local");
-        localTitle.getStyleClass().add("choice-title");
-        localTitle.setAlignment(Pos.CENTER);
-        localTitle.setMaxWidth(Double.MAX_VALUE);
-
-        VBox localOption = createLocalImageOption();
-        localOption.minHeightProperty().bind(catalogSteps.heightProperty());
-        localOption.prefHeightProperty().bind(catalogSteps.heightProperty());
-
-        VBox localFlow = new VBox(12, localTitle, localOption);
-        localFlow.setAlignment(Pos.TOP_RIGHT);
-        localFlow.setMinWidth(LOCAL_IMAGE_OPTION_WIDTH);
-        localFlow.setPrefWidth(LOCAL_IMAGE_OPTION_WIDTH);
-        localFlow.setMaxWidth(LOCAL_IMAGE_OPTION_WIDTH);
-        localFlow.getStyleClass().add("local-choice");
-        HBox.setHgrow(localFlow, Priority.NEVER);
-
-        Label separator = localizedLabel("gui.choice.or");
-        separator.getStyleClass().add("choice-separator");
-        Region separatorTitleSpacer = new Region();
-        separatorTitleSpacer.prefHeightProperty().bind(catalogTitle.heightProperty());
-        VBox separatorBox = new VBox(separator);
-        separatorBox.setAlignment(Pos.CENTER);
-        separatorBox.prefHeightProperty().bind(catalogSteps.heightProperty());
-        VBox separatorFlow = new VBox(12, separatorTitleSpacer, separatorBox);
-        separatorFlow.setAlignment(Pos.TOP_CENTER);
-
-        HBox sourceChoices = new HBox(16, catalogFlow, separatorFlow, localFlow);
-        sourceChoices.setAlignment(Pos.TOP_CENTER);
-        sourceChoices.setMaxWidth(Double.MAX_VALUE);
-        sourceChoices.getStyleClass().add("source-choices");
-
-        selectionControlsBox.getChildren().setAll(
-                sourceChoices,
-                createStep("4", targetTitle, storageValue, storageButton),
-                writeActions);
-        selectionControlsBox.getStyleClass().add("selection-controls-box");
-        selectionControlsBox.setFillWidth(true);
-        selectionControlsBox.setMaxWidth(Double.MAX_VALUE);
-
-        VBox workflow = new VBox(14,
-                selectionControlsBox,
-                createActiveFlashBox());
+        VBox rail = new VBox(2,
+                stepButton(WizardStep.IMAGE, "gui.wizard.image", osValue),
+                stepButton(WizardStep.TARGET, "gui.wizard.target", storageValue),
+                stepButton(WizardStep.REVIEW, "gui.wizard.review", null));
+        rail.getStyleClass().add("wizard-rail");
+        StackPane pages = new StackPane(imagePage, targetPage, reviewPage, createActiveFlashBox());
+        pages.setMinWidth(540);
+        pages.setPadding(new Insets(0, 0, 0, 12));
+        for (Node page : pages.getChildren()) {
+            page.managedProperty().bind(page.visibleProperty());
+        }
+        SplitPane workflow = new SplitPane(rail, pages);
+        SplitPane.setResizableWithParent(rail, false);
+        workflow.setDividerPositions(0.23);
         workflow.getStyleClass().add("workflow");
         return workflow;
     }
+
+    /// Keeps overflowing page content scrollable without moving the bottom actions.
+    private static ScrollPane wizardPageScroll(Node content) {
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setFitToHeight(true);
+        scroll.setMinHeight(0);
+        scroll.setPrefViewportHeight(160);
+        scroll.getStyleClass().add("wizard-page-scroll");
+        VBox.setVgrow(scroll, Priority.ALWAYS);
+        return scroll;
+    }
+
+    /// Places the forward action at the trailing edge.
+    private static HBox wizardActions(Node... actions) {
+        HBox bar = new HBox(8);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        bar.getChildren().addAll(actions);
+        bar.getChildren().add(actions.length - 1, spacer);
+        return bar;
+    }
+
+    /// Returns to the preceding page without changing the selected image or device.
+    private Button backButton(WizardStep previous) {
+        Button back = localizedButton("gui.wizard.back");
+        back.getStyleClass().add("header-button");
+        back.disableProperty().bind(busy);
+        back.setOnAction(_ -> goToStep(previous));
+        return back;
+    }
+
+    /// Builds a backward navigation entry with an optional selection summary.
+    private Button stepButton(WizardStep destination, String key, @Nullable Label detail) {
+        Label number = new Label(Integer.toString(destination.ordinal() + 1));
+        number.getStyleClass().add("wizard-number");
+        Label title = localizedLabel(key);
+        VBox labels = new VBox(2, title);
+        labels.setMinWidth(0);
+        labels.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(labels, Priority.ALWAYS);
+        if (detail != null) {
+            detail.getStyleClass().add("wizard-detail");
+            detail.setMinWidth(0);
+            detail.visibleProperty().bind(detail.textProperty().isNotEmpty());
+            detail.managedProperty().bind(detail.visibleProperty());
+            Tooltip tooltip = new Tooltip();
+            tooltip.textProperty().bind(detail.textProperty());
+            detail.setTooltip(tooltip);
+            labels.getChildren().add(detail);
+        }
+        HBox graphic = new HBox(8, number, labels);
+        graphic.setAlignment(Pos.CENTER_LEFT);
+        graphic.setMinWidth(0);
+        graphic.setMaxHeight(Region.USE_PREF_SIZE);
+        Button button = new Button("", graphic);
+        button.accessibleTextProperty().bind(title.textProperty());
+        button.getStyleClass().add("wizard-step");
+        button.setMinWidth(0);
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setOnAction(_ -> goToStep(destination));
+        stepButtons.add(button);
+        return button;
+    }
+
+    /// Navigation never writes; the review page owns the only destructive action.
+    private void goToStep(WizardStep destination) {
+        if (busy.get() || destination == step
+                || destination == WizardStep.TARGET && !canChooseTarget()
+                || destination == WizardStep.REVIEW && (step != WizardStep.TARGET || !canFlash())) {
+            return;
+        }
+        boolean forward = destination.ordinal() > step.ordinal();
+        finishStepTransition();
+        step = destination;
+        showingResult = false;
+        if (step == WizardStep.REVIEW) {
+            showWriteReview();
+        }
+        refreshState();
+        if (!Platform.getPreferences().isReducedMotion()) {
+            animateStepEntrance(switch (step) {
+                case IMAGE -> catalogSurface;
+                case TARGET -> targetBody;
+                case REVIEW -> reviewBody;
+            }, forward);
+        }
+        if (step == WizardStep.TARGET && deviceSurface.getChildren().isEmpty()) {
+            chooseStorage();
+        }
+    }
+
+    /// Reveals only the incoming body; layout and navigation stay at their final positions.
+    private void animateStepEntrance(Node body, boolean forward) {
+        transitioningBody = body;
+        body.setTranslateX(forward ? 8 : -8);
+        body.setOpacity(0);
+        stepTransition.getKeyFrames().setAll(new KeyFrame(javafx.util.Duration.millis(150),
+                new KeyValue(body.translateXProperty(), 0, Interpolator.EASE_OUT),
+                new KeyValue(body.opacityProperty(), 1, Interpolator.EASE_OUT)));
+        stepTransition.playFromStart();
+    }
+
+    /// Leaves the previous body ready to display again, even between animation pulses.
+    private void finishStepTransition() {
+        stepTransition.stop();
+        if (transitioningBody != null) {
+            transitioningBody.setTranslateX(0);
+            transitioningBody.setOpacity(1);
+            transitioningBody = null;
+        }
+    }
+
+    /// Displays the exact destination and overwrite warning before enabling a write.
+    private void showWriteReview() {
+        FlashTarget target = Objects.requireNonNull(state.target());
+        targetConfirmed.setSelected(false);
+        Label title = localizedLabel("gui.dialog.confirmFlash.header");
+        title.getStyleClass().add("step-title");
+        Label warning = localizedLabel(target.isFastbootDevice()
+                ? "gui.dialog.confirmFlash.fastbootWarning" : "gui.dialog.confirmFlash.storageWarning");
+        warning.getStyleClass().add("confirmation-warning");
+        warning.setWrapText(true);
+        HBox writeActions = new HBox(12, targetConfirmed, flashButton);
+        writeActions.setAlignment(Pos.CENTER_RIGHT);
+        VBox footer = new VBox(8, warning, wizardActions(backButton(WizardStep.TARGET), writeActions));
+        footer.getStyleClass().add("write-review-footer");
+        reviewBody.getChildren().setAll(title, wizardPageScroll(flashConfirmationContent(target)));
+        reviewPage.getChildren().setAll(reviewBody, footer);
+    }
+
 
     /// Creates the flash-only surface used while a write operation is active.
     ///
@@ -814,76 +934,6 @@ public final class MainWindow {
         GridPane.setFillWidth(value, true);
     }
 
-    /// Creates the independent local-image option outside the catalog selection flow.
-    ///
-    /// @return custom image option node.
-    private VBox createLocalImageOption() {
-        Label description = localizedLabel("gui.local.description");
-        description.getStyleClass().add("option-value");
-        description.setAlignment(Pos.CENTER);
-        description.setMaxWidth(Double.MAX_VALUE);
-        description.setWrapText(true);
-
-        localImageValue.getStyleClass().add("option-value");
-        localImageValue.setAlignment(Pos.CENTER);
-        localImageValue.setMaxWidth(Double.MAX_VALUE);
-        localImageValue.setWrapText(true);
-
-        VBox text = new VBox(4, description, localImageValue);
-        text.setAlignment(Pos.CENTER);
-        text.setMaxWidth(Double.MAX_VALUE);
-
-        VBox row = new VBox(16, text, localImageButton);
-        row.setAlignment(Pos.CENTER);
-        row.setPrefWidth(LOCAL_IMAGE_OPTION_WIDTH);
-        row.setMaxWidth(LOCAL_IMAGE_OPTION_WIDTH);
-        row.getStyleClass().add("independent-option-row");
-
-        return row;
-    }
-
-    /// Creates one workflow row.
-    ///
-    /// @param number step number.
-    /// @param titleKey step title key.
-    /// @param value current step value.
-    /// @param actions action buttons.
-    /// @return workflow row.
-    private HBox createStep(String number, String titleKey, Label value, Node... actions) {
-        Label titleLabel = localizedLabel(titleKey);
-        return createStep(number, titleLabel, value, actions);
-    }
-
-    /// Creates one workflow row.
-    ///
-    /// @param number step number.
-    /// @param titleLabel step title label.
-    /// @param value current step value.
-    /// @param actions action buttons.
-    /// @return workflow row.
-    private HBox createStep(String number, Label titleLabel, Label value, Node... actions) {
-        Label badge = new Label(number);
-        badge.getStyleClass().add("step-badge");
-
-        titleLabel.getStyleClass().add("step-title");
-        value.getStyleClass().add("step-value");
-        VBox text = new VBox(4, titleLabel, value);
-        text.setMinWidth(0);
-        HBox.setHgrow(text, Priority.ALWAYS);
-
-        for (Node action : actions) {
-            if (action instanceof Button button) {
-                button.getStyleClass().add("step-button");
-                button.setMinWidth(Region.USE_PREF_SIZE);
-            }
-        }
-        HBox actionBox = new HBox(8, actions);
-        actionBox.setAlignment(Pos.CENTER_LEFT);
-        HBox row = new HBox(16, badge, text, actionBox);
-        row.setAlignment(Pos.CENTER_LEFT);
-        row.getStyleClass().add("step-row");
-        return row;
-    }
 
     /// Creates a label bound to a localized message.
     ///
@@ -919,19 +969,14 @@ public final class MainWindow {
         return listView;
     }
 
-    /// Creates a styled selection tree.
-    ///
-    /// @param <T> item type.
-    /// @return selection tree view.
-    static <T> TreeView<T> selectionTreeView() {
-        TreeView<T> treeView = new TreeView<>();
-        treeView.getStyleClass().add("selection-tree-view");
-        treeView.setEffect(null);
-        treeView.setShowRoot(false);
-        treeView.setMinSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
-        treeView.setPrefSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
-        treeView.setMaxSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
-        return treeView;
+    /// Creates the resizable image list used in the main window.
+    static ListView<ImageEntry> catalogListView() {
+        ListView<ImageEntry> listView = new ListView<>();
+        listView.getStyleClass().add("catalog-list-view");
+        listView.setMinSize(0, 80);
+        listView.setPrefSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
+        listView.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        return listView;
     }
 
     /// Wraps a selection list with a search field.
@@ -956,8 +1001,8 @@ public final class MainWindow {
 
         FilteredList<T> filteredItems = new FilteredList<>(FXCollections.observableArrayList(items));
         listView.setItems(filteredItems);
-        searchField.textProperty().addListener((_, _, value) -> {
-            String query = normalizeSearchQuery(value);
+        Runnable refresh = () -> {
+            String query = normalizeSearchQuery(searchField.getText());
             @Nullable T selected = listView.getSelectionModel().getSelectedItem();
             filteredItems.setPredicate(item -> query.isEmpty() || matcher.test(item, query));
             // Filtering never selects an item on the user's behalf: it either restores the item the
@@ -968,7 +1013,8 @@ public final class MainWindow {
             } else {
                 listView.getSelectionModel().clearSelection();
             }
-        });
+        };
+        searchField.textProperty().addListener((_, _, _) -> refresh.run());
 
         BooleanBinding listEmpty = Bindings.isEmpty(filteredItems);
         StackPane listArea = selectionEmptyState(listView, listEmpty);
@@ -983,31 +1029,9 @@ public final class MainWindow {
         return content;
     }
 
-    /// Returns whether the current selection of a list or tree view can be confirmed.
-    ///
-    /// A tree category only groups images, so selecting one does not make the dialog confirmable.
-    ///
-    /// @param selectionView selection list or tree view.
-    /// @return binding that is true while a confirmable item is selected.
-    static BooleanBinding selectionCanConfirm(Control selectionView) {
-        if (selectionView instanceof ListView<?> listView) {
-            return listView.getSelectionModel().selectedItemProperty().isNull().not();
-        }
-        if (selectionView instanceof TreeView<?> treeView) {
-            return Bindings.createBooleanBinding(
-                    () -> selectedTreeImageOf(treeView) != null,
-                    treeView.getSelectionModel().selectedItemProperty());
-        }
-        throw new IllegalArgumentException("Unsupported selection view: " + selectionView.getClass().getName());
-    }
-
-    /// Returns the selected image of a tree view without exposing its node type.
-    ///
-    /// @param treeView operating system tree view.
-    /// @return selected image, or null when the selection is empty or not an image.
-    @SuppressWarnings("unchecked")
-    private static @Nullable ImageEntry selectedTreeImageOf(TreeView<?> treeView) {
-        return selectedTreeImage((TreeView<OperatingSystemTreeNode>) treeView);
+    /// Returns whether the list has a selection to confirm.
+    static BooleanBinding selectionCanConfirm(ListView<?> listView) {
+        return listView.getSelectionModel().selectedItemProperty().isNotNull();
     }
 
     /// Creates the hint shown while a selection dialog has items but no confirmable selection.
@@ -1031,13 +1055,12 @@ public final class MainWindow {
 
     /// Wraps a selection control with a hint shown while it has no items.
     ///
-    /// The MaterialFX legacy list and tree skins ignore the `placeholder` property inherited from
-    /// `ListView` and `TreeView`, so the hint is stacked on top of the view instead.
+    /// The overlay also works with MaterialFX legacy lists, which ignore their placeholder.
     ///
-    /// @param selectionView selection list or tree view.
+    /// @param selectionView selection list view.
     /// @param empty whether the view currently has no items.
     /// @return container holding the selection view and the empty-state hint.
-    private static StackPane selectionEmptyState(Control selectionView, ObservableBooleanValue empty) {
+    private static StackPane selectionEmptyState(ListView<?> selectionView, ObservableBooleanValue empty) {
         Label title = new Label();
         title.textProperty().bind(Messages.binding("gui.search.noMatch"));
         title.getStyleClass().add("selection-empty-title");
@@ -1052,9 +1075,9 @@ public final class MainWindow {
         message.visibleProperty().bind(empty);
 
         StackPane area = new StackPane(selectionView, message);
-        area.setMinSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
-        area.setPrefSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
-        area.setMaxSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
+        area.setMinSize(selectionView.getMinWidth(), selectionView.getMinHeight());
+        area.setPrefSize(selectionView.getPrefWidth(), selectionView.getPrefHeight());
+        area.setMaxSize(selectionView.getMaxWidth(), selectionView.getMaxHeight());
         return area;
     }
 
@@ -1095,115 +1118,203 @@ public final class MainWindow {
         return row;
     }
 
-    /// Wraps an operating system tree with search.
+    /// Builds a single-selection catalog filter with an unrestricted first option.
+    private static MFXComboBox<FilterChoice> catalogFilter(String id, String labelKey, String allKey,
+            Function<String, String> displayName) {
+        MFXComboBox<FilterChoice> filter = new MFXComboBox<>();
+        filter.setAllowEdit(false);
+        filter.getSelectionModel().setAllowsMultipleSelection(false);
+        filter.setId(id);
+        filter.setAccessibleText(Messages.get(labelKey));
+        filter.setPrefWidth(155);
+        filter.setMaxWidth(155);
+        filter.getItems().add(new FilterChoice(null));
+        filter.setConverter(new StringConverter<>() {
+            /// Displays the filter label without changing its metadata value.
+            @Override
+            public String toString(@Nullable FilterChoice choice) {
+                return choice == null || choice.value() == null ? Messages.get(allKey) : displayName.apply(choice.value());
+            }
+
+            /// Returns the unchanged value for this non-editable selector.
+            @Override
+            public FilterChoice fromString(String value) {
+                for (FilterChoice choice : filter.getItems()) {
+                    if (toString(choice).equals(value)) {
+                        return choice;
+                    }
+                }
+                return filter.getItems().getFirst();
+            }
+        });
+        filter.selectFirst();
+        filter.setText(Messages.get(allKey));
+        return filter;
+    }
+
+    /// A null value means unrestricted; an empty board ID means the image has no known board.
+    ///
+    /// @param value metadata value to match, or null for all values.
+    @NotNullByDefault
+    record FilterChoice(@Nullable String value) {
+    }
+
+    /// Returns the active metadata filter, or null for an unrestricted selection.
+    private static @Nullable String filterValue(MFXComboBox<FilterChoice> filter) {
+        @Nullable FilterChoice selected = filter.getSelectedItem();
+        return selected == null ? null : selected.value();
+    }
+
+    /// Keeps the active constraint visible even when a search temporarily yields no matches.
+    private static void updateFilterOptions(MFXComboBox<FilterChoice> filter, Set<String> values, @Nullable String active) {
+        if (active != null) {
+            values.add(active);
+        }
+        var choices = new ArrayList<FilterChoice>();
+        choices.add(new FilterChoice(null));
+        values.forEach(value -> choices.add(new FilterChoice(value)));
+        if (!filter.getItems().equals(choices)) {
+            filter.getItems().setAll(choices);
+            filter.selectItem(new FilterChoice(active));
+        }
+    }
+
+    /// Wraps the image list with text search and optional hardware, supplier, variant, and writer filters.
     ///
     /// @param header header text.
-    /// @param treeView operating system tree view.
+    /// @param listView image list view.
     /// @param images source image entries.
     /// @param currentImage currently selected image.
+    /// @param onSelection receives user selection changes, including a selection hidden by a filter.
     /// @return operating system selection content.
     static Node operatingSystemSelectionContent(
             String header,
-            TreeView<OperatingSystemTreeNode> treeView,
+            ListView<ImageEntry> listView,
             List<ImageEntry> images,
-            @Nullable ImageEntry currentImage) {
+            @Nullable ImageEntry currentImage, Consumer<@Nullable ImageEntry> onSelection) {
         TextField searchField = selectionSearchField();
+        searchField.promptTextProperty().bind(Messages.binding("gui.catalog.search"));
+        var supplierFilter = catalogFilter("image-supplier-filter", "gui.image.supplier", "gui.image.allSuppliers",
+                ManufacturerNames::displayName);
+        var boardFilter = catalogFilter("image-board-filter", "gui.image.hardware", "gui.image.allHardware",
+                MainWindow::boardDisplayName);
+        var variantFilter = catalogFilter("image-variant-filter", "gui.image.variant",
+                "gui.image.allVariants", Function.identity());
+        CheckBox flashableOnly = new CheckBox();
+        flashableOnly.getStyleClass().add("catalog-flashable-filter");
+        flashableOnly.textProperty().bind(Messages.binding("gui.image.flashableOnly"));
+        FlowPane filters = new FlowPane(8, 6, supplierFilter, boardFilter, variantFilter, flashableOnly);
+        filters.setAlignment(Pos.CENTER_LEFT);
+        filters.setMinWidth(0);
+        HBox.setHgrow(filters, Priority.ALWAYS);
+        Button reset = localizedButton("gui.catalog.resetFilters");
+        reset.setId("catalog-reset-filters");
+        reset.getStyleClass().add("header-button");
+        reset.setMinWidth(Region.USE_PREF_SIZE);
+        HBox filterRow = new HBox(12, filters, reset);
+        filterRow.setAlignment(Pos.CENTER_LEFT);
 
-        BooleanProperty treeEmpty = new SimpleBooleanProperty();
-        Runnable refreshTree = () -> {
+        BooleanProperty rebuilding = new SimpleBooleanProperty();
+        Consumer<@Nullable ImageEntry> refreshList = selected -> {
+            if (rebuilding.get()) {
+                return;
+            }
             String query = normalizeSearchQuery(searchField.getText());
+            @Nullable String board = filterValue(boardFilter);
+            @Nullable String supplier = filterValue(supplierFilter);
+            @Nullable String variant = filterValue(variantFilter);
+            reset.setDisable(searchField.getText().isEmpty() && board == null && variant == null
+                    && supplier == null && !flashableOnly.isSelected());
+            var boards = new TreeSet<String>();
+            var variants = new TreeSet<String>();
+            var suppliers = new TreeSet<String>();
+            var filtered = new ArrayList<ImageEntry>();
+            for (ImageEntry image : images) {
+                if (flashableOnly.isSelected() && !catalogImageFlashable(image)) {
+                    continue;
+                }
+                boolean matchesImage = query.isEmpty() || imageMatches(image, query);
+                boolean visible = false;
+                for (ImageTarget target : image.targets()) {
+                    if (!matchesImage && !imageTargetMatches(target, query)) {
+                        continue;
+                    }
+                    boolean boardMatches = board == null || board.equals(target.board());
+                    boolean variantMatches = variant == null || variant.equals(target.variant());
+                    boolean supplierMatches = supplier == null || supplier.equals(target.manufacturer());
+                    // Each menu ignores only its own constraint. Never combine associations from different targets.
+                    if (variantMatches && supplierMatches) {
+                        boards.add(target.board());
+                    }
+                    if (boardMatches && supplierMatches) {
+                        variants.add(target.variant());
+                    }
+                    if (boardMatches && variantMatches) {
+                        suppliers.add(target.manufacturer());
+                    }
+                    visible |= boardMatches && variantMatches && supplierMatches;
+                }
+                if (visible) {
+                    filtered.add(image);
+                }
+            }
             // Only the initial population restores the current image. Later refreshes keep whatever
             // the user selected, so filtering never brings back an image the filter hid.
-            populateOperatingSystemTree(treeView, images, query, selectedTreeImage(treeView));
-            treeEmpty.set(treeView.getRoot() == null || treeView.getRoot().getChildren().isEmpty());
+            rebuilding.set(true);
+            try {
+                updateFilterOptions(boardFilter, boards, board);
+                updateFilterOptions(variantFilter, variants, variant);
+                updateFilterOptions(supplierFilter, suppliers, supplier);
+                listView.getItems().setAll(filtered);
+                int index = selected == null ? -1 : filtered.indexOf(selected);
+                if (index >= 0) {
+                    listView.getSelectionModel().select(index);
+                } else {
+                    listView.getSelectionModel().clearSelection();
+                }
+            } finally {
+                rebuilding.set(false);
+            }
+            if (selected != null && listView.getSelectionModel().getSelectedItem() == null) {
+                onSelection.accept(null);
+            }
         };
 
-        searchField.textProperty().addListener((_, _, _) -> refreshTree.run());
-        populateOperatingSystemTree(treeView, images, "", currentImage);
-        treeEmpty.set(treeView.getRoot() == null || treeView.getRoot().getChildren().isEmpty());
+        InvalidationListener changed = _ -> refreshList.accept(listView.getSelectionModel().getSelectedItem());
+        searchField.textProperty().addListener(changed);
+        boardFilter.getSelectionModel().selection().addListener(changed);
+        supplierFilter.getSelectionModel().selection().addListener(changed);
+        variantFilter.getSelectionModel().selection().addListener(changed);
+        flashableOnly.selectedProperty().addListener(changed);
+        reset.setOnAction(_ -> {
+            @Nullable ImageEntry selected = listView.getSelectionModel().getSelectedItem();
+            rebuilding.set(true);
+            try {
+                searchField.clear();
+                boardFilter.selectFirst();
+                variantFilter.selectFirst();
+                supplierFilter.selectFirst();
+                flashableOnly.setSelected(false);
+            } finally {
+                rebuilding.set(false);
+            }
+            refreshList.accept(selected);
+        });
+        refreshList.accept(currentImage);
+        listView.getSelectionModel().selectedItemProperty().addListener((_, _, selected) -> {
+            if (!rebuilding.get()) {
+                onSelection.accept(selected);
+            }
+        });
 
-        StackPane treeArea = selectionEmptyState(treeView, treeEmpty);
-        Label selectHint = selectionRequiredHint(selectionCanConfirm(treeView).not(), treeEmpty);
-        VBox content = new VBox(10, selectionHeaderRow(header, searchField), treeArea, selectHint);
-        content.setMinWidth(SELECTION_LIST_WIDTH);
-        content.setPrefWidth(SELECTION_LIST_WIDTH);
-        content.setMaxWidth(SELECTION_LIST_WIDTH);
-        content.setPadding(new Insets(0.0, 0.0, SELECTION_CONTENT_BOTTOM_INSET, 0.0));
-        content.getStyleClass().add("selection-content");
-        VBox.setVgrow(treeArea, Priority.NEVER);
+        StackPane listArea = selectionEmptyState(listView, Bindings.isEmpty(listView.getItems()));
+        HBox heading = selectionHeaderRow(header, searchField);
+        heading.setMinWidth(0);
+        heading.setMaxWidth(Double.MAX_VALUE);
+        VBox content = new VBox(8, heading, filterRow, listArea);
+        VBox.setVgrow(listArea, Priority.ALWAYS);
         return content;
     }
-
-    /// Populates the operating system tree with category and image nodes.
-    ///
-    /// @param treeView operating system tree view.
-    /// @param images source image entries.
-    /// @param query normalized search query.
-    /// @param selectedImage image to select after rebuilding.
-    private static void populateOperatingSystemTree(
-            TreeView<OperatingSystemTreeNode> treeView,
-            List<ImageEntry> images,
-            String query,
-            @Nullable ImageEntry selectedImage) {
-        TreeItem<OperatingSystemTreeNode> root = new TreeItem<>(
-                new OperatingSystemTreeNode("", null, 0));
-        root.setExpanded(true);
-
-        @Nullable TreeItem<OperatingSystemTreeNode> selectedItem = null;
-        @Unmodifiable List<OperatingSystemCategoryOption> categories = operatingSystemCategoryOptions(images);
-        for (OperatingSystemCategoryOption category : categories) {
-            boolean categoryMatches = textMatches(category.name(), query)
-                    || textMatches(Messages.get("gui.osCategory.item", category.name(), category.imageCount()), query);
-            ArrayList<ImageEntry> matchingImages = new ArrayList<>();
-            for (ImageEntry image : images) {
-                if (operatingSystemCategoryId(image).equals(category.id())
-                        && (query.isEmpty() || categoryMatches || imageMatches(image, query))) {
-                    matchingImages.add(image);
-                }
-            }
-            if (matchingImages.isEmpty()) {
-                continue;
-            }
-
-            TreeItem<OperatingSystemTreeNode> categoryItem = new TreeItem<>(
-                    new OperatingSystemTreeNode(category.name(), null, matchingImages.size()));
-            categoryItem.setExpanded(true);
-            for (ImageEntry image : matchingImages) {
-                TreeItem<OperatingSystemTreeNode> imageItem = new TreeItem<>(
-                        new OperatingSystemTreeNode("", image, 0));
-                categoryItem.getChildren().add(imageItem);
-                if (selectedImage != null && selectedImage.atom().equals(image.atom())) {
-                    selectedItem = imageItem;
-                }
-            }
-            root.getChildren().add(categoryItem);
-        }
-
-        treeView.setRoot(root);
-        // The tree never selects an image on the user's behalf; only a previously chosen image is
-        // restored, so an explicit click is required before the dialog can be confirmed.
-        if (selectedItem == null) {
-            treeView.getSelectionModel().clearSelection();
-        } else {
-            treeView.getSelectionModel().select(selectedItem);
-        }
-    }
-
-    /// Returns the selected image from an operating system tree.
-    ///
-    /// @param treeView operating system tree view.
-    /// @return selected image, or null when nothing is selected or the selection is a category.
-    static @Nullable ImageEntry selectedTreeImage(TreeView<OperatingSystemTreeNode> treeView) {
-        @Nullable TreeItem<OperatingSystemTreeNode> selectedItem =
-                treeView.getSelectionModel().getSelectedItem();
-        if (selectedItem == null) {
-            return null;
-        }
-
-        @Nullable OperatingSystemTreeNode node = selectedItem.getValue();
-        return node == null ? null : node.image();
-    }
-
 
     /// Normalizes search text for case-insensitive matching.
     ///
@@ -1251,6 +1362,8 @@ public final class MainWindow {
         if (updateChecker.current().applicationUpdatesEnabled()) {
             settings.applicationUpdateButton().setOnAction(_ -> checkApplicationUpdate(settings));
         }
+        Parent metadataActions = settings.metadataUpdateButton().getParent();
+        metadataActions.disableProperty().bind(catalogTask.isNotNull());
         settings.metadataUpdateButton().setOnAction(_ -> updateRepository(settings));
         boolean accepted;
         try {
@@ -1263,6 +1376,7 @@ public final class MainWindow {
                     null,
                     null);
         } finally {
+            metadataActions.disableProperty().unbind();
             settings.root().disableProperty().unbind();
         }
         if (!accepted) {
@@ -1447,15 +1561,16 @@ public final class MainWindow {
         startBackgroundTask(task, result -> {
             if (result.success()) {
                 recordMetadataUpdateSuccess();
-                state = new WizardState(null, null, null, null, null);
+                state = new WizardState(null, null, null);
                 refreshState();
             }
+            loadHomeCatalog(CatalogRefresh.CACHE_ONLY);
             settings.metadataUpdateFinished(result.success(), result.message());
-        }, failure -> settings.metadataUpdateFinished(
-                false,
-                failure == null || failure.getMessage() == null
-                        ? Messages.get("gui.dialog.metadataUpdateFailed")
-                        : failure.getMessage()));
+        }, failure -> {
+            loadHomeCatalog(CatalogRefresh.CACHE_ONLY);
+            settings.metadataUpdateFinished(false, failure == null || failure.getMessage() == null
+                    ? Messages.get("gui.dialog.metadataUpdateFailed") : failure.getMessage());
+        });
     }
 
     /// Records a successful metadata update without failing the completed update.
@@ -1490,20 +1605,34 @@ public final class MainWindow {
                 || Duration.between(updatedAt, now).compareTo(METADATA_AUTO_UPDATE_INTERVAL) >= 0;
     }
 
-    /// Opens the manufacturer selection dialog.
-    private void chooseManufacturer() {
+    /// Repository policy for opening, retrying, or reloading the homepage catalog.
+    @NotNullByDefault
+    private enum CatalogRefresh {
+        IF_STALE, FORCE, CACHE_ONLY
+    }
+
+    /// Loads the homepage independently of foreground work.
+    private void loadHomeCatalog(CatalogRefresh refresh) {
+        if (closing || catalogTask.get() != null) {
+            return;
+        }
         Task<CatalogLoadResult> task = new Task<>() {
             /// Loads the image catalog outside the JavaFX application thread.
             ///
             /// @return catalog load result.
             @Override
             protected CatalogLoadResult call() throws Exception {
-                boolean metadataUpdated = false;
                 boolean hasLocalMetadata = services.repository().hasLocalMetadata();
-                if (!hasLocalMetadata || automaticMetadataUpdateDue()) {
+                if (refresh == CatalogRefresh.FORCE || refresh == CatalogRefresh.IF_STALE && (!hasLocalMetadata || automaticMetadataUpdateDue())) {
+                    // File identification must not read a checkout while the updater is modifying it.
+                    try {
+                        localCatalog = services.images().listImages();
+                    } catch (IOException exception) {
+                        LOGGER.warn("Could not read the existing catalog before refreshing metadata.", exception);
+                    }
                     LOGGER.atInfo().log(() -> hasLocalMetadata
-                            ? "Local repository metadata is stale; updating before manufacturer selection."
-                            : "Local repository metadata is missing; updating before manufacturer selection.");
+                            ? "Local repository metadata is stale; updating before image selection."
+                            : "Local repository metadata is missing; updating before image selection.");
                     updateMessage(Messages.get("gui.progress.updatingMetadata"));
                     try {
                         OperationResult result = services.repository().update(LoggingProgressReporter.wrap(event -> {
@@ -1516,7 +1645,6 @@ public final class MainWindow {
                         }, LOGGER));
                         if (result.success()) {
                             recordMetadataUpdateSuccess();
-                            metadataUpdated = true;
                         } else if (!hasLocalMetadata) {
                             throw new IOException(result.message());
                         } else {
@@ -1532,198 +1660,106 @@ public final class MainWindow {
                     updateProgress(ProgressBar.INDETERMINATE_PROGRESS, 1.0);
                 }
                 updateMessage(Messages.get("gui.progress.loadingCatalog"));
-                return new CatalogLoadResult(services.images().listImages(), metadataUpdated);
+                var catalog = services.images().listImages();
+                var images = catalog.browsableImages();
+                localCatalog = catalog;
+                return new CatalogLoadResult(images, imageCacheStatuses(images));
             }
         };
 
-        startBackgroundTask(task, Messages.get("gui.dialog.imageError"), result -> {
-            if (result.metadataUpdated()) {
-                state = new WizardState(null, null, null, null, null);
-                refreshState();
-            }
-            showManufacturerDialog(result.catalog());
-        });
-    }
-
-    /// Shows the manufacturer selection dialog.
-    ///
-    /// @param catalog image catalog.
-    private void showManufacturerDialog(ImageCatalog catalog) {
-        @Unmodifiable List<ManufacturerOption> manufacturers = manufacturerOptions(catalog.images());
-        if (manufacturers.isEmpty()) {
-            showInfo(Messages.get("gui.dialog.noManufacturers"), Messages.get("gui.dialog.noManufacturers.message"));
-            return;
-        }
-
-        ListView<ManufacturerOption> listView = selectionListView();
-        String header = Messages.get("gui.dialog.chooseManufacturer.header");
-        Node content = searchableSelectionContent(header, listView, manufacturers, MainWindow::manufacturerMatches);
-        listView.setCellFactory(_ -> new MFXLegacyListCell<>() {
-            /// Updates one manufacturer list cell.
-            ///
-            /// @param item manufacturer option.
-            /// @param empty whether the cell is empty.
-            @Override
-            protected void updateItem(@Nullable ManufacturerOption item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty || item == null ? null
-                        : Messages.get(
-                        "gui.list.manufacturer",
-                        item.displayName(),
-                        item.boardCount(),
-                        item.imageCount()));
+        displayedCatalog = null;
+        catalogList = null;
+        catalogTask.set(task);
+        Label loading = new Label(Messages.get("gui.progress.loadingCatalog"));
+        task.messageProperty().addListener((_, _, message) -> loading.setText(message));
+        catalogSurface.getChildren().setAll(loadingView(loading));
+        task.setOnSucceeded(_ -> {
+            if (catalogTask.get() == task) {
+                catalogTask.set(null);
+                showHomeCatalog(task.getValue());
             }
         });
-        selectCurrentManufacturer(listView, state.manufacturerName());
-
-        if (showSearchableSelectionDialog(Messages.get("gui.dialog.chooseManufacturer"), content, listView, selectionCanConfirm(listView))) {
-            ManufacturerOption selected = listView.getSelectionModel().getSelectedItem();
-            if (selected != null) {
-                state = new WizardState(selected.name(), null, null, null, state.target());
-                refreshState();
-            }
-        }
-    }
-
-    /// Opens the board selection dialog.
-    private void chooseBoard() {
-        if (state.manufacturerName() == null) {
-            showInfo(Messages.get("gui.dialog.incompleteSelection"), Messages.get("gui.dialog.selectManufacturerFirst"));
-            return;
-        }
-
-        Task<ImageCatalog> task = new Task<>() {
-            /// Loads the image catalog outside the JavaFX application thread.
-            ///
-            /// @return image catalog.
-            @Override
-            protected ImageCatalog call() throws Exception {
-                updateMessage(Messages.get("gui.progress.loadingCatalog"));
-                return services.images().listImages();
-            }
-        };
-
-        startBackgroundTask(task, Messages.get("gui.dialog.imageError"), this::showBoardDialog);
-    }
-
-    /// Shows the board selection dialog.
-    ///
-    /// @param catalog image catalog.
-    private void showBoardDialog(ImageCatalog catalog) {
-        @Unmodifiable List<BoardOption> boards = boardOptions(catalog.images(), state.manufacturerName());
-        if (boards.isEmpty()) {
-            showInfo(
-                    Messages.get("gui.dialog.noBoards"),
-                    Messages.get("gui.dialog.noBoards.message", selectedManufacturerDisplayName()));
-            return;
-        }
-
-        ListView<BoardOption> listView = selectionListView();
-        String header = Messages.get("gui.dialog.chooseBoard.header", selectedManufacturerDisplayName());
-        Node content = searchableSelectionContent(header, listView, boards, MainWindow::boardMatches);
-        listView.setCellFactory(_ -> new MFXLegacyListCell<>() {
-            /// Updates one board list cell.
-            ///
-            /// @param item board option.
-            /// @param empty whether the cell is empty.
-            @Override
-            protected void updateItem(@Nullable BoardOption item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty || item == null ? null : Messages.get("gui.list.board", item.name(), item.imageCount()));
+        task.setOnFailed(_ -> {
+            if (catalogTask.get() == task) {
+                catalogTask.set(null);
+                Throwable failure = task.getException();
+                LOGGER.warn("Could not load the homepage catalog.", failure);
+                showCatalogNotice(Messages.get("gui.dialog.imageError") + ": " + failure.getLocalizedMessage());
             }
         });
-        selectCurrentBoard(listView, state.boardName());
-
-        if (showSearchableSelectionDialog(Messages.get("gui.dialog.chooseBoard"), content, listView, selectionCanConfirm(listView))) {
-            BoardOption selected = listView.getSelectionModel().getSelectedItem();
-            if (selected != null) {
-                state = new WizardState(state.manufacturerName(), selected.name(), null, null, state.target());
-                refreshState();
-            }
-        }
+        Thread.ofPlatform().daemon().name("ruyi-home-catalog").start(task);
     }
 
-    /// Opens the operating system selection dialog.
-    private void chooseOperatingSystem() {
-        if (state.manufacturerName() == null || state.boardName() == null) {
-            showInfo(
-                    Messages.get("gui.dialog.incompleteSelection"),
-                    Messages.get("gui.dialog.selectManufacturerAndBoardFirst"));
-            return;
-        }
-
-        Task<ImageCatalog> task = new Task<>() {
-            /// Loads the image catalog outside the JavaFX application thread.
-            ///
-            /// @return image catalog.
-            @Override
-            protected ImageCatalog call() throws Exception {
-                updateMessage(Messages.get("gui.progress.loadingCatalog"));
-                return services.images().listImages();
-            }
-        };
-
-        startBackgroundTask(task, Messages.get("gui.dialog.imageError"), this::showOperatingSystemDialog);
+    /// Displays catalog errors and empty states without interrupting local-file work.
+    private void showCatalogNotice(String message) {
+        Label label = new Label(message);
+        label.setWrapText(true);
+        label.setMaxWidth(520);
+        VBox notice = new VBox(10, label);
+        notice.setAlignment(Pos.CENTER);
+        Button retry = localizedButton("gui.catalog.retry");
+        retry.getStyleClass().add("header-button");
+        retry.setOnAction(_ -> loadHomeCatalog(CatalogRefresh.FORCE));
+        notice.getChildren().add(retry);
+        catalogSurface.getChildren().setAll(notice);
     }
 
-    /// Shows the operating system selection dialog.
+    /// Installs the browsable image snapshot in the main window.
     ///
-    /// @param catalog image catalog.
-    private void showOperatingSystemDialog(ImageCatalog catalog) {
-        @Unmodifiable List<ImageEntry> images = filteredImages(catalog.images(), state.manufacturerName(), state.boardName());
+    /// @param catalog image entries and cache statuses loaded off the UI thread.
+    void showHomeCatalog(CatalogLoadResult catalog) {
+        displayedCatalog = catalog;
+        var images = catalog.images();
         if (images.isEmpty()) {
-            showInfo(Messages.get("gui.dialog.noOperatingSystems"), imageEmptyMessage());
+            catalogList = null;
+            showCatalogNotice(Messages.get("gui.image.empty"));
             return;
         }
 
-        TreeView<OperatingSystemTreeNode> treeView = selectionTreeView();
-        @Unmodifiable Map<String, ImageCacheStatus> cacheStatuses = imageCacheStatuses(images);
-        String header = Messages.get("gui.dialog.chooseOperatingSystem.header", state.boardName());
-        Node content = operatingSystemSelectionContent(header, treeView, images, state.image());
-        treeView.setCellFactory(_ -> new TreeCell<>() {
-            /// Updates one operating system tree cell.
-            ///
-            /// @param item tree node.
-            /// @param empty whether the cell is empty.
+        ListView<ImageEntry> listView = catalogListView();
+        String header = Messages.get("gui.dialog.chooseOperatingSystem.header");
+        catalogList = listView;
+        Node content = operatingSystemSelectionContent(header, listView, images,
+                state.image() != null && !state.imported() && images.contains(state.image()) ? state.image() : null,
+                selected -> {
+                    if (selected != null) {
+                        selectCatalogImage(selected);
+                    } else {
+                        state = new WizardState(null, null, null);
+                        refreshState();
+                    }
+                });
+        listView.setCellFactory(_ -> new ListCell<>() {
+            /// Displays the image details and its current cache and writer status.
             @Override
-            protected void updateItem(@Nullable OperatingSystemTreeNode item, boolean empty) {
-                super.updateItem(item, empty);
-                clearSelectionTreeCellStyles(this);
-                if (empty || item == null) {
-                    setText(null);
+            protected void updateItem(@Nullable ImageEntry image, boolean empty) {
+                super.updateItem(image, empty);
+                getStyleClass().removeAll("flashable-image-cell", "unsupported-image-cell");
+                if (empty || image == null) {
                     setGraphic(null);
                     return;
                 }
 
-                @Nullable ImageEntry image = item.image();
-                if (image == null) {
-                    setText(Messages.get("gui.osCategory.item", item.name(), item.imageCount()));
-                    setGraphic(null);
-                    getStyleClass().add("os-category-tree-cell");
-                } else {
-                    setText(null);
-                    setGraphic(imageCellContent(image, cacheStatus(cacheStatuses, image)));
-                    getStyleClass().add(catalogImageFlashable(image)
-                            ? "flashable-image-cell"
-                            : "unsupported-image-cell");
-                }
+                GridPane row = imageCellContent(image,
+                        cacheStatus(displayedCatalog == null ? Map.of() : displayedCatalog.cacheStatuses(), image));
+                // Leave room for list padding and the vertical scrollbar.
+                row.prefWidthProperty().bind(listView.widthProperty().subtract(48));
+                setGraphic(row);
+                getStyleClass().add(catalogImageFlashable(image) ? "flashable-image-cell" : "unsupported-image-cell");
             }
         });
 
-        if (showSearchableSelectionDialog(Messages.get("gui.dialog.chooseOperatingSystem"), content, treeView, selectionCanConfirm(treeView))) {
-            @Nullable ImageEntry selected = selectedTreeImage(treeView);
-            if (selected != null) {
-                selectCatalogImage(selected);
-            }
-        }
+        catalogSurface.getChildren().setAll(content);
     }
 
-    /// Stores a catalog selection while preserving the chosen manufacturer and board.
+    /// Changing the image requires an explicit physical device selection.
     ///
     /// @param image image selected from the filtered catalog.
     private void selectCatalogImage(ImageEntry image) {
-        state = new WizardState(state.manufacturerName(), state.boardName(), image, null,
-                compatibleTarget(state.target(), image, null));
+        if (!image.equals(state.image()) || state.imported()) {
+            deviceSurface.getChildren().clear();
+            state = new WizardState(image, null, null);
+        }
         refreshState();
     }
 
@@ -1761,7 +1797,8 @@ public final class MainWindow {
             @Override
             protected List<LocalImageMatch> call() throws Exception {
                 updateMessage(Messages.get("gui.local.identifying"));
-                return LocalImageMatcher.match(source, services.images().listImages(), event -> {
+                @Nullable ImageCatalog snapshot = localCatalog;
+                return LocalImageMatcher.match(source, snapshot != null ? snapshot : services.images().listImages(), event -> {
                     updateMessage(event.message());
                     updateProgress(event.currentBytes() == null ? 0 : event.currentBytes(),
                             event.totalBytes() == null || event.totalBytes() <= 0 ? -1 : event.totalBytes());
@@ -1795,7 +1832,7 @@ public final class MainWindow {
                 } else {
                     ImageEntry image = match.image();
                     setText(Messages.get("gui.local.candidate", image.displayName(), image.version(), image.atom(),
-                            image.targets().stream().map(ImageTarget::board).distinct().collect(java.util.stream.Collectors.joining(", ")),
+                            imageHardware(image),
                             image.strategy(), image.components().size(),
                             catalogImageFlashable(image) ? "" : Messages.get("gui.image.support.writerUnsupported")));
                     setWrapText(true);
@@ -1810,37 +1847,21 @@ public final class MainWindow {
             showInfo(Messages.get("gui.dialog.imageError"), Messages.get("gui.image.support.writerUnsupported"));
             return;
         }
-        ListView<ImageTarget> targets = selectionListView();
-        Node boards = searchableSelectionContent(Messages.get("gui.dialog.chooseBoard"), targets, image.targets(),
-                (target, query) -> (target.board() + " " + target.variant()).toLowerCase(Locale.ROOT).contains(query));
-        targets.setCellFactory(_ -> new MFXLegacyListCell<>() {
-            /// Displays the board and variant without guessing a physical target device.
-            @Override
-            protected void updateItem(@Nullable ImageTarget target, boolean empty) {
-                super.updateItem(target, empty);
-                setText(empty || target == null ? null : target.board() + " / " + target.variant());
-            }
-        });
-        ImageTarget target;
-        if (image.targets().size() == 1) {
-            target = image.targets().getFirst();
-        } else {
-            if (!showSearchableSelectionDialog(Messages.get("gui.dialog.chooseBoard"), boards, targets, selectionCanConfirm(targets))) {
-                return;
-            }
-            target = targets.getSelectionModel().getSelectedItem();
-        }
-        prepareLocalImage(image, target, List.of(source), false);
+        prepareLocalImage(image, List.of(source), false);
     }
 
     /// Stores an explicitly requested raw write and clears any previously selected device.
     private void selectRawLocalImage(Path source) {
-        state = new WizardState(null, null, null, source, null);
+        if (catalogList != null) {
+            catalogList.getSelectionModel().clearSelection();
+        }
+        deviceSurface.getChildren().clear();
+        state = new WizardState(null, source, null);
         refreshState();
     }
 
     /// Imports files and prepares all components before exposing the catalog flash workflow.
-    private void prepareLocalImage(ImageEntry image, ImageTarget target, List<Path> sources, boolean allowDownload) {
+    private void prepareLocalImage(ImageEntry image, List<Path> sources, boolean allowDownload) {
         Task<List<RuyiDistfile>> task = new Task<>() {
             /// Verifies local files and prepares the image without opening a device.
             @Override
@@ -1855,21 +1876,26 @@ public final class MainWindow {
         };
         startLocalImageTask(task, missing -> {
             if (missing.isEmpty()) {
-                selectPreparedLocalImage(image, target);
+                selectPreparedLocalImage(image);
             } else {
-                showMissingLocalFiles(image, target, missing);
+                showMissingLocalFiles(image, missing);
             }
         });
     }
 
     /// Activates a prepared image and requires a fresh physical device selection.
-    private void selectPreparedLocalImage(ImageEntry image, ImageTarget target) {
-        state = new WizardState(target.manufacturer(), target.board(), image, null, null);
+    private void selectPreparedLocalImage(ImageEntry image) {
+        if (catalogList != null) {
+            catalogList.getSelectionModel().clearSelection();
+        }
+        deviceSurface.getChildren().clear();
+        state = new WizardState(image, null, null, true);
+        refreshCatalogCacheStatus(image);
         refreshState();
     }
 
     /// Offers additional local files or an explicitly authorized download for missing components.
-    private void showMissingLocalFiles(ImageEntry image, ImageTarget target, List<RuyiDistfile> missing) {
+    private void showMissingLocalFiles(ImageEntry image, List<RuyiDistfile> missing) {
         ListView<String> actions = selectionListView();
         actions.getItems().add(Messages.get("gui.local.addFiles"));
         if (missing.stream().noneMatch(RuyiDistfile::fetchRestricted)) {
@@ -1889,13 +1915,13 @@ public final class MainWindow {
             return;
         }
         if (actions.getSelectionModel().getSelectedIndex() == 1) {
-            prepareLocalImage(image, target, List.of(), true);
+            prepareLocalImage(image, List.of(), true);
         } else {
             FileChooser chooser = new FileChooser();
             chooser.setTitle(Messages.get("gui.local.addFiles"));
             @Nullable List<File> selectedFiles = chooser.showOpenMultipleDialog(ownerWindow());
             if (selectedFiles != null && !selectedFiles.isEmpty()) {
-                prepareLocalImage(image, target, selectedFiles.stream().map(File::toPath).toList(), false);
+                prepareLocalImage(image, selectedFiles.stream().map(File::toPath).toList(), false);
             }
         }
     }
@@ -1917,8 +1943,14 @@ public final class MainWindow {
         });
     }
 
-    /// Opens the storage selection dialog.
+    /// Enumerates eligible devices. A new scan requires a fresh explicit selection.
     private void chooseStorage() {
+        if (step != WizardStep.TARGET || busy.get() || !canChooseTarget()) {
+            return;
+        }
+        state = state.withTarget(null);
+        deviceSurface.getChildren().setAll(loadingView(localizedLabel(requiresFastbootTarget()
+                ? "gui.progress.detectingFastbootDevices" : "gui.progress.detectingDevices")));
         if (requiresFastbootTarget()) {
             Task<List<FastbootDevice>> task = new Task<>() {
                 /// Loads fastboot devices outside the JavaFX application thread.
@@ -1931,7 +1963,7 @@ public final class MainWindow {
                 }
             };
 
-            startBackgroundTask(task, Messages.get("gui.dialog.deviceError"), this::showFastbootDialog);
+            startBackgroundTask(task, this::showFastbootDevices, this::showDeviceError);
             return;
         }
 
@@ -1946,133 +1978,138 @@ public final class MainWindow {
             }
         };
 
-        startBackgroundTask(task, Messages.get("gui.dialog.deviceError"), this::showStorageDialog);
+        startBackgroundTask(task, this::showStorageDevices, this::showDeviceError);
     }
 
-    /// Shows the fastboot target selection dialog.
-    ///
-    /// @param devices target devices.
-    private void showFastbootDialog(List<FastbootDevice> devices) {
+    /// Centers an indeterminate indicator and its current status in the page.
+    private static VBox loadingView(Label status) {
+        ProgressIndicator spinner = new ProgressIndicator(ProgressIndicator.INDETERMINATE_PROGRESS);
+        spinner.setPrefSize(32, 32);
+        spinner.setMaxSize(32, 32);
+        status.setWrapText(true);
+        VBox loading = new VBox(10, spinner, status);
+        loading.setAlignment(Pos.CENTER);
+        loading.getStyleClass().add("page-loading");
+        return loading;
+    }
+
+    /// Leaves the refresh action available when enumeration fails.
+    private void showDeviceError(@Nullable Throwable failure) {
+        Label message = new Label(Messages.get("gui.dialog.deviceError") + ": "
+                + (failure == null ? Messages.get("gui.dialog.emptyResult") : failure.getLocalizedMessage()));
+        message.setWrapText(true);
+        deviceSurface.getChildren().setAll(message);
+    }
+
+    /// Displays fastboot devices in the target step.
+    private void showFastbootDevices(List<FastbootDevice> devices) {
         if (devices.isEmpty()) {
-            showInfo(Messages.get("gui.dialog.noFastbootDevices"), Messages.get("gui.dialog.noFastbootDevices.message"));
-            return;
-        }
-
-        ListView<FastbootDevice> listView = selectionListView();
-        String header = Messages.get("gui.dialog.chooseFastbootDevice.header");
-        Node content = searchableSelectionContent(header, listView, devices, MainWindow::fastbootTargetMatches);
-        listView.setCellFactory(_ -> new MFXLegacyListCell<>() {
-            /// Updates one fastboot target list cell.
-            ///
-            /// @param item target device.
-            /// @param empty whether the cell is empty.
-            @Override
-            protected void updateItem(@Nullable FastbootDevice item, boolean empty) {
-                super.updateItem(item, empty);
-                clearSelectionCellStyles(this);
-                if (empty || item == null) {
-                    setText(null);
-                    setGraphic(null);
-                    return;
-                }
-
-                setText(null);
-                setGraphic(fastbootTargetCellContent(item));
-                getStyleClass().add("safe-target-cell");
-            }
-        });
-        selectCurrentFastbootTarget(listView, state.target());
-
-        if (showSearchableSelectionDialog(Messages.get("gui.dialog.chooseFastbootDevice"), content, listView, selectionCanConfirm(listView))) {
-            FastbootDevice selected = listView.getSelectionModel().getSelectedItem();
-            if (selected != null) {
-                state = new WizardState(
-                        state.manufacturerName(),
-                        state.boardName(),
-                        state.image(),
-                        state.localImage(),
-                        FlashTarget.fastbootDevice(selected));
-                refreshState();
-            }
+            showDeviceNotice("gui.dialog.noFastbootDevices", "gui.dialog.noFastbootDevices.message");
+        } else {
+            showDeviceList(devices, MainWindow::fastbootTargetMatches, MainWindow::fastbootTargetCellContent,
+                    FlashTarget::fastbootDevice);
         }
     }
 
-    /// Shows the storage selection dialog.
-    ///
-    /// @param devices target devices.
-    private void showStorageDialog(List<BlockDevice> devices) {
-        if (devices.isEmpty()) {
-            showInfo(Messages.get("gui.dialog.noStorageDevices"), Messages.get("gui.dialog.noStorageDevices.message"));
-            return;
-        }
-
-        @Unmodifiable List<BlockDevice> supportedDevices = supportedTargets(devices);
-        if (supportedDevices.isEmpty()) {
-            showInfo(
-                    Messages.get("gui.dialog.noSupportedStorageDevices"),
-                    Messages.get("gui.dialog.noSupportedStorageDevices.message"));
-            return;
-        }
-
-        @Nullable ImageEntry image = state.image();
-        if (GuiSelectionRules.requiresPartitionTargets(image)) {
-            showPartitionStorageDialog(supportedDevices, image);
-            return;
-        }
-
-        ListView<BlockDevice> listView = selectionListView();
-        String header = Messages.get("gui.dialog.chooseStorageDevice.header");
-        Node content = searchableSelectionContent(header, listView, supportedDevices, MainWindow::targetMatches);
-        listView.setCellFactory(_ -> new MFXLegacyListCell<>() {
-            /// Updates one target list cell.
-            ///
-            /// @param item target device.
-            /// @param empty whether the cell is empty.
-            @Override
-            protected void updateItem(@Nullable BlockDevice item, boolean empty) {
-                super.updateItem(item, empty);
-                clearSelectionCellStyles(this);
-                if (empty || item == null) {
-                    setText(null);
-                    setGraphic(null);
-                    return;
-                }
-
-                setText(null);
-                setGraphic(targetCellContent(item));
-                getStyleClass().add("safe-target-cell");
-            }
-        });
-        selectCurrentBlockTarget(listView, state.target());
-
-        if (showSearchableSelectionDialog(Messages.get("gui.dialog.chooseStorageDevice"), content, listView, selectionCanConfirm(listView))) {
-            BlockDevice selected = listView.getSelectionModel().getSelectedItem();
-            if (selected != null) {
-                state = new WizardState(
-                        state.manufacturerName(),
-                        state.boardName(),
-                        state.image(),
-                        state.localImage(),
-                        FlashTarget.blockDevice(selected));
-                refreshState();
-            }
+    /// Displays writable storage or a partition mapping for the chosen image.
+    private void showStorageDevices(List<BlockDevice> devices) {
+        var supported = supportedTargets(devices);
+        if (supported.isEmpty()) {
+            String key = devices.isEmpty() ? "gui.dialog.noStorageDevices" : "gui.dialog.noSupportedStorageDevices";
+            showDeviceNotice(key, key + ".message");
+        } else if (requiresPartitionTargets()) {
+            showPartitionStorage(supported, Objects.requireNonNull(state.image()));
+        } else {
+            showDeviceList(supported, MainWindow::targetMatches, MainWindow::targetCellContent, FlashTarget::blockDevice);
         }
     }
 
-    /// Shows the multi-partition storage selection dialog.
+    /// Explains an empty device scan beside the refresh action.
+    private void showDeviceNotice(String titleKey, String detailKey) {
+        Label title = localizedLabel(titleKey);
+        title.getStyleClass().add("selection-title");
+        Label details = localizedLabel(detailKey);
+        details.getStyleClass().add("selection-detail");
+        details.setWrapText(true);
+        VBox notice = new VBox(6, title, details);
+        notice.setMaxHeight(Region.USE_PREF_SIZE);
+        notice.getStyleClass().add("target-notice");
+        deviceSurface.getChildren().setAll(notice);
+    }
+
+    /// Shows one explicit choice per device; filtering out the selected row clears the destination.
+    private <T> void showDeviceList(List<T> devices, BiPredicate<T, String> matches, Function<T, Node> render,
+                                    Function<T, FlashTarget> toTarget) {
+        VBox rows = new VBox(4);
+        ToggleGroup group = new ToggleGroup();
+        for (T device : devices) {
+            FlashTarget target = toTarget.apply(device);
+            RadioButton choice = new RadioButton();
+            choice.setAccessibleText(targetLabel(target));
+            choice.setUserData(target);
+            choice.setToggleGroup(group);
+            choice.disableProperty().bind(choice.visibleProperty().not());
+            choice.setMinWidth(0);
+            choice.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+            choice.getStyleClass().add("target-choice");
+            Node detail = render.apply(device);
+            detail.setMouseTransparent(true);
+            StackPane.setMargin(detail, new Insets(10, 14, 10, 44));
+            StackPane row = new StackPane(choice, detail);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.visibleProperty().bind(choice.visibleProperty());
+            row.managedProperty().bind(row.visibleProperty());
+            rows.getChildren().add(row);
+        }
+        group.selectedToggleProperty().addListener((_, _, selected) ->
+                selectTarget(selected == null ? null : (FlashTarget) selected.getUserData()));
+
+        VBox content = new VBox(8);
+        if (devices.size() > 1) {
+            TextField search = selectionSearchField();
+            Label noMatch = localizedLabel("gui.search.noMatch");
+            noMatch.setVisible(false);
+            noMatch.managedProperty().bind(noMatch.visibleProperty());
+            search.textProperty().addListener((_, _, text) -> {
+                String query = normalizeSearchQuery(text);
+                boolean any = false;
+                for (int i = 0; i < devices.size(); i++) {
+                    RadioButton choice = (RadioButton) group.getToggles().get(i);
+                    boolean visible = query.isEmpty() || matches.test(devices.get(i), query);
+                    if (!visible && choice.isSelected()) {
+                        group.selectToggle(null);
+                    }
+                    choice.setVisible(visible);
+                    any |= visible;
+                }
+                noMatch.setVisible(!any);
+            });
+            content.getChildren().addAll(search, noMatch);
+        }
+        content.getChildren().add(rows);
+        content.disableProperty().bind(busy);
+        deviceSurface.getChildren().setAll(content);
+    }
+
+
+    /// Changes only the destination, never the current page.
+    private void selectTarget(@Nullable FlashTarget target) {
+        state = state.withTarget(target);
+        refreshState();
+    }
+
+
+    /// Displays one destination selector per partition.
     ///
     /// @param devices target devices.
     /// @param image selected image.
-    private void showPartitionStorageDialog(List<BlockDevice> devices, ImageEntry image) {
+    private void showPartitionStorage(List<BlockDevice> devices, ImageEntry image) {
         LinkedHashMap<String, MFXComboBox<BlockDevice>> selectors = new LinkedHashMap<>();
         GridPane grid = new GridPane();
         grid.getStyleClass().add("partition-target-grid");
         grid.setHgap(14);
         grid.setVgap(10);
 
-        @Nullable FlashTarget currentTarget = state.target();
-        @Unmodifiable Map<String, BlockDevice> currentTargets =
-                currentTarget == null ? Map.of() : currentTarget.blockDevices();
 
         int row = 0;
         for (String partition : image.partitionMap().keySet()) {
@@ -2112,13 +2149,6 @@ public final class MainWindow {
                 }
             });
 
-            @Nullable BlockDevice current = currentTargets.get(partition);
-            if (current != null) {
-                @Nullable BlockDevice matching = blockDeviceById(devices, current.id());
-                if (matching != null) {
-                    selector.setValue(matching);
-                }
-            }
 
             selectors.put(partition, selector);
             grid.add(partitionLabel, 0, row);
@@ -2130,26 +2160,25 @@ public final class MainWindow {
         message.setWrapText(true);
         message.getStyleClass().add("dialog-message");
 
-        VBox content = new VBox(14, message, grid);
+        Label conflict = localizedLabel("gui.dialog.duplicateStorage");
+        conflict.getStyleClass().add("confirmation-warning");
+        conflict.setVisible(false);
+        conflict.managedProperty().bind(conflict.visibleProperty());
+        VBox content = new VBox(14, message, grid, conflict);
+        content.disableProperty().bind(busy);
         content.getStyleClass().add("partition-target-content");
 
-        if (showSelectionDialog(
-                Messages.get("gui.dialog.choosePartitionStorageDevice"),
-                Messages.get("gui.dialog.choosePartitionStorageDevice.header"),
-                content,
-                partitionSelectorsReady(selectors))) {
-            @Nullable FlashTarget selectedTarget = partitionTargetSelection(selectors);
-            if (selectedTarget != null) {
-                state = new WizardState(
-                        state.manufacturerName(),
-                        state.boardName(),
-                        state.image(),
-                        state.localImage(),
-                        selectedTarget);
-                refreshState();
-            }
+        deviceSurface.getChildren().setAll(content);
+        var ready = partitionSelectorsReady(selectors);
+        for (var selector : selectors.values()) {
+            selector.valueProperty().addListener((_, _, _) -> {
+                @Nullable FlashTarget target = ready.get() ? partitionTargetSelection(selectors) : null;
+                conflict.setVisible(ready.get() && target == null);
+                selectTarget(target);
+            });
         }
     }
+
 
     /// Returns whether every partition selector has a target.
     ///
@@ -2178,26 +2207,10 @@ public final class MainWindow {
         for (Map.Entry<String, MFXComboBox<BlockDevice>> entry : selectors.entrySet()) {
             String partition = entry.getKey();
             @Nullable BlockDevice target = entry.getValue().getValue();
-            if (target == null) {
-                showInfo(
-                        Messages.get("gui.dialog.incompleteSelection"),
-                        Messages.get("gui.dialog.partitionStorageIncomplete"));
-                return null;
-            }
-            if (!targetWritable(target)) {
-                showInfo(
-                        Messages.get("gui.dialog.blockedStorage"),
-                        Messages.get("gui.dialog.blockedPartitionStorage.message", partition, targetSafetyLabel(target)));
+            if (target == null || !targetWritable(target) || !targetPaths.add(target.path().toAbsolutePath().normalize())) {
                 return null;
             }
 
-            Path targetPath = target.path().toAbsolutePath().normalize();
-            if (!targetPaths.add(targetPath)) {
-                showInfo(
-                        Messages.get("gui.dialog.duplicateStorage"),
-                        Messages.get("gui.dialog.duplicateStorage.message", targetPathText(target)));
-                return null;
-            }
             targets.put(partition, target);
         }
         return FlashTarget.blockDevices(targets);
@@ -2205,7 +2218,7 @@ public final class MainWindow {
 
     /// Starts flashing after final confirmation.
     private void flash() {
-        if (!hasImageSource() || state.target() == null) {
+        if (step != WizardStep.REVIEW || showingResult || !targetConfirmed.isSelected() || !canFlash()) {
             showInfo(Messages.get("gui.dialog.incompleteSelection"), Messages.get("gui.dialog.flashIncomplete"));
             return;
         }
@@ -2231,17 +2244,6 @@ public final class MainWindow {
             return;
         }
 
-        Node confirmContent = flashConfirmationContent(selectedTarget);
-        if (!showConfirmationDialog(
-                Messages.get("gui.dialog.confirmFlash"),
-                Messages.get("gui.dialog.confirmFlash.header"),
-                confirmContent,
-                "gui.button.flash",
-                "material-confirm-dialog",
-                null,
-                null)) {
-            return;
-        }
 
         flashInProgress = true;
         long progressGeneration = beginPhaseProgress(selectedImage, selectedTarget);
@@ -2268,14 +2270,29 @@ public final class MainWindow {
             }
         };
 
-        startBackgroundTask(task, Messages.get("gui.dialog.flashFailed"), result -> {
-            if (result.success()) {
-                showInfo(Messages.get("gui.dialog.complete"), result.message());
-            } else {
-                showError(Messages.get("gui.dialog.flashFailed"), result.message());
-            }
-        });
+        startBackgroundTask(task, result -> showWriteResult(
+                result.success() ? "gui.dialog.complete" : "gui.dialog.flashFailed", result.message()),
+                failure -> showWriteResult("gui.dialog.flashFailed", failure == null
+                        ? Messages.get("gui.dialog.emptyResult") : failure.getMessage()));
     }
+
+    /// Finishes on the result page; repeating a write requires selecting a destination again.
+    private void showWriteResult(String titleKey, @Nullable String detail) {
+        showingResult = true;
+        step = WizardStep.REVIEW;
+        Label title = localizedLabel(titleKey);
+        title.getStyleClass().add("step-title");
+        Label message = new Label(detail);
+        message.setWrapText(true);
+        Button again = localizedButton("gui.wizard.newWrite");
+        again.getStyleClass().add("header-button");
+        again.setOnAction(_ -> goToStep(WizardStep.IMAGE));
+        reviewPage.getChildren().setAll(title, wizardPageScroll(new VBox(message)), wizardActions(again));
+        state = state.withTarget(null);
+        deviceSurface.getChildren().clear();
+        refreshState();
+    }
+
 
     /// Image of the active download, or null when no download is running.
     private @Nullable ImageEntry downloadImage;
@@ -2708,6 +2725,12 @@ public final class MainWindow {
     /// This method must be called on the JavaFX application thread.
     public void shutdown() {
         closing = true;
+        finishStepTransition();
+        @Nullable Task<CatalogLoadResult> loading = catalogTask.get();
+        if (loading != null) {
+            catalogTask.set(null);
+            loading.cancel(true);
+        }
         applicationUpdateTimer.stop();
         @Nullable Thread thread = currentBackgroundThread;
         if (!flashInProgress || thread == null || !thread.isAlive()) {
@@ -2753,10 +2776,9 @@ public final class MainWindow {
         thread.interrupt();
     }
 
-    /// Shows the flash cancellation result dialog.
+    /// Reports cancellation on the final page after the writer has stopped.
     private void showFlashCancelled() {
-        showInfo(
-                Messages.get("gui.dialog.flashCancelled"),
+        showWriteResult("gui.dialog.flashCancelled",
                 Messages.get("gui.dialog.flashCancelled.message"));
     }
 
@@ -2796,6 +2818,7 @@ public final class MainWindow {
         flashInProgress = false;
         cancellationRequested = false;
         if (finishedDownload) {
+            refreshCatalogCacheStatus(downloadImage);
             downloadInProgress = false;
             downloadPauseRequested = false;
             downloadPaused = false;
@@ -2986,36 +3009,43 @@ public final class MainWindow {
 
     /// Refreshes labels and enabled states from the current selections.
     private void refreshState() {
-        manufacturerValue.setText(manufacturerLabel());
-        boardValue.setText(boardLabel());
-        osValue.setText(osLabel());
-        localImageValue.setText(localImageLabel());
-        boolean fastbootTarget = requiresFastbootTarget();
-        targetTitle.setText(Messages.get(fastbootTarget ? "gui.step.fastboot" : "gui.step.storage"));
-        storageButton.setText(Messages.get(fastbootTarget ? "gui.button.chooseFastboot" : "gui.button.chooseStorage"));
         @Nullable FlashTarget target = state.target();
-        storageValue.setText(target == null ? targetNoneLabel() : targetLabel(target));
+        if (!hasImageSource() && !flashInProgress) {
+            step = WizardStep.IMAGE;
+        }
+        osValue.setText(state.image() != null ? state.image().displayName() + " " + state.image().version()
+                : state.localImage() != null ? localImageLabel() : "");
+        storageValue.setText(target == null ? "" : target.blockDevice() != null ? target.blockDevice().displayName()
+                : target.fastbootDevice() != null ? target.fastbootDevice().serial()
+                : Messages.get("gui.wizard.partitions", target.blockDevices().size()));
+        targetTitle.setText(Messages.get(requiresFastbootTarget() ? "gui.dialog.chooseFastbootDevice.header"
+                : requiresPartitionTargets() ? "gui.dialog.choosePartitionStorageDevice.header"
+                : "gui.dialog.chooseStorageDevice.header"));
         refreshActiveFlashSummary(target);
-        boolean showActiveFlashBox = flashInProgress;
-        selectionControlsBox.setVisible(!showActiveFlashBox);
-        selectionControlsBox.setManaged(!showActiveFlashBox);
-        activeFlashBox.setVisible(showActiveFlashBox);
-        activeFlashBox.setManaged(showActiveFlashBox);
+        imagePage.setVisible(step == WizardStep.IMAGE && !flashInProgress);
+        targetPage.setVisible(step == WizardStep.TARGET && !flashInProgress);
+        reviewPage.setVisible(step == WizardStep.REVIEW && !flashInProgress);
+        activeFlashBox.setVisible(flashInProgress);
+        WizardStep current = flashInProgress ? WizardStep.REVIEW : step;
+        for (WizardStep entry : WizardStep.values()) {
+            Button button = stepButtons.get(entry.ordinal());
+            button.setDisable(busy.get() || entry.ordinal() > current.ordinal());
+            button.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("current"), entry == current);
+        }
+        refreshDevices.setDisable(busy.get());
+        reviewButton.setDisable(!canFlash());
+
         settingsButton.setDisable(busy.get());
-        manufacturerButton.setDisable(busy.get());
-        boardButton.setDisable(busy.get() || state.localImage() != null || state.manufacturerName() == null);
-        osButton.setDisable(busy.get()
-                || state.localImage() != null
-                || state.manufacturerName() == null
-                || state.boardName() == null);
+        catalogSurface.setDisable(busy.get());
         @Nullable ImageEntry selectedImage = state.image();
+        downloadOsButton.setVisible(selectedImage != null && !state.imported());
         downloadOsButton.setDisable(busy.get()
-                || state.localImage() != null
-                || selectedImage == null
+                || selectedImage == null || state.imported()
                 || !canDownloadSelectedImage(selectedImage));
         localImageButton.setDisable(localImageInProgress ? localImageCancellationRequested : busy.get());
-        storageButton.setDisable(busy.get() || !hasImageSource());
-        flashButton.setDisable(!canFlash());
+        storageButton.setDisable(busy.get() || !canChooseTarget());
+        targetConfirmed.setDisable(busy.get());
+        flashButton.setDisable(step != WizardStep.REVIEW || showingResult || !targetConfirmed.isSelected() || !canFlash());
         cancelFlashButton.setDisable(!flashInProgress || cancellationRequested);
         refreshDownloadControls();
     }
@@ -3155,6 +3185,11 @@ public final class MainWindow {
         activeTargetValue.setText(target == null ? targetNoneLabel() : targetLabel(target));
     }
 
+    /// Download-only catalog entries cannot advance to device selection.
+    private boolean canChooseTarget() {
+        return hasImageSource() && (state.image() == null || catalogImageFlashable(state.image()));
+    }
+
     /// Returns whether the current state can start a flash operation.
     ///
     /// @return whether flashing can start.
@@ -3245,37 +3280,61 @@ public final class MainWindow {
     /// @param target selected target device.
     /// @return confirmation content.
     private Node flashConfirmationContent(FlashTarget target) {
-        GridPane summary = new GridPane();
-        summary.getStyleClass().add("confirmation-summary");
-        summary.setHgap(18);
-        summary.setVgap(8);
-        addConfirmationRow(summary, 0, "gui.dialog.confirmFlash.manufacturer", manufacturerLabel());
-        addConfirmationRow(summary, 1, "gui.dialog.confirmFlash.board", boardLabel());
-        addConfirmationRow(summary, 2, "gui.dialog.confirmFlash.imageSource", imageSourceLabel());
-        addConfirmationRow(summary, 3, "gui.dialog.confirmFlash.target", targetLabel(target));
+        Label sourceTitle = localizedLabel("gui.step.os");
+        sourceTitle.getStyleClass().add("review-section-title");
+        Label source = new Label();
+        source.setWrapText(true);
+        source.getStyleClass().add("review-identity");
+        VBox sourceSection = new VBox(6, sourceTitle, source);
+        @Nullable ImageEntry image = state.image();
+        if (image != null) {
+            source.setText(image.displayName() + " " + image.version());
+            GridPane metadata = new GridPane();
+            metadata.setHgap(14);
+            metadata.setVgap(4);
+            addReviewRow(metadata, 0, Messages.get("gui.dialog.confirmFlash.board"), boardLabel());
+            addReviewRow(metadata, 1, Messages.get("gui.dialog.confirmFlash.manufacturer"), manufacturerLabel());
+            sourceSection.getChildren().add(metadata);
+        } else {
+            source.setText(Objects.requireNonNull(state.localImage()).toAbsolutePath().toString());
+        }
 
-        Label warning = new Label(Messages.get(target.isFastbootDevice()
-                ? "gui.dialog.confirmFlash.fastbootWarning"
-                : "gui.dialog.confirmFlash.storageWarning"));
-        warning.setWrapText(true);
-        warning.getStyleClass().add("confirmation-warning");
+        Label targetHeading = localizedLabel("gui.dialog.confirmFlash.target");
+        targetHeading.getStyleClass().add("review-section-title");
+        VBox destination = new VBox(6, targetHeading);
+        destination.getStyleClass().add("review-destination");
+        if (target.blockDevice() != null) {
+            destination.getChildren().add(targetCellContent(target.blockDevice()));
+        } else if (target.fastbootDevice() != null) {
+            destination.getChildren().add(fastbootTargetCellContent(target.fastbootDevice()));
+        } else {
+            GridPane mappings = new GridPane();
+            mappings.setHgap(14);
+            mappings.setVgap(6);
+            target.blockDevices().forEach((partition, device) ->
+                    addReviewRow(mappings, mappings.getRowCount(), partition, targetLabel(device)));
+            destination.getChildren().add(mappings);
+        }
 
-        VBox content = new VBox(12, summary, warning);
-        content.getStyleClass().add("confirmation-content");
+        VBox content = new VBox(16, sourceSection, destination);
+        content.setMinHeight(Region.USE_PREF_SIZE);
         return content;
     }
+
 
     /// Adds one row to a confirmation summary grid.
     ///
     /// @param summary target summary grid.
     /// @param row row index.
-    /// @param keyLabelKey message key for the row label.
+    /// @param name localized field name or partition identifier.
     /// @param valueText row value.
-    private static void addConfirmationRow(GridPane summary, int row, String keyLabelKey, String valueText) {
-        Label keyLabel = new Label(Messages.get(keyLabelKey));
+    private static void addReviewRow(GridPane summary, int row, String name, String valueText) {
+        Label keyLabel = new Label(name);
+        keyLabel.setWrapText(true);
         keyLabel.getStyleClass().add("confirmation-key");
 
         Label valueLabel = new Label(valueText);
+        valueLabel.setMinWidth(0);
         valueLabel.setWrapText(true);
         valueLabel.getStyleClass().add("confirmation-value");
         GridPane.setHgrow(valueLabel, Priority.ALWAYS);
@@ -3284,26 +3343,17 @@ public final class MainWindow {
         summary.add(valueLabel, 1, row);
     }
 
-    /// Formats the manufacturer step label.
+    /// Formats the suppliers associated with the selected image target.
     ///
-    /// @return manufacturer step label.
+    /// @return supplier summary.
     private String manufacturerLabel() {
         if (state.localImage() != null) {
             return Messages.get("gui.value.skippedLocal");
         }
-        return state.manufacturerName() == null
+        @Nullable ImageEntry image = state.image();
+        return image == null
                 ? Messages.get("gui.value.manufacturer.none")
-                : selectedManufacturerDisplayName();
-    }
-
-    /// Formats the selected manufacturer for display.
-    ///
-    /// @return selected manufacturer display name.
-    private String selectedManufacturerDisplayName() {
-        @Nullable String manufacturerName = state.manufacturerName();
-        return manufacturerName == null
-                ? Messages.get("gui.value.manufacturer.none")
-                : ManufacturerNames.displayName(manufacturerName);
+                : imageSuppliers(image);
     }
 
     /// Formats the board step label.
@@ -3313,19 +3363,23 @@ public final class MainWindow {
         if (state.localImage() != null) {
             return Messages.get("gui.value.skippedLocal");
         }
-        return state.boardName() == null ? Messages.get("gui.value.board.none") : state.boardName();
+        @Nullable ImageEntry image = state.image();
+        return image == null ? Messages.get("gui.value.os.none") : imageHardware(image);
     }
 
-    /// Formats the operating system catalog step label.
-    ///
-    /// @return operating system step label.
-    private String osLabel() {
-        if (state.localImage() != null) {
-            return Messages.get("gui.value.skippedLocal");
-        }
+    /// Lists the hardware and non-generic variants declared for the selected artifact.
+    private static String imageHardware(ImageEntry image) {
+        return String.join(", ", image.targets().stream().map(target ->
+                boardDisplayName(target.board()) + (target.variant().isBlank() || target.variant().equals("generic")
+                        ? "" : " (" + target.variant() + ")")).distinct().sorted().toList());
+    }
 
-        @Nullable ImageEntry image = state.image();
-        return image == null ? Messages.get("gui.value.os.none") : imageLabel(image, imageCacheStatus(image));
+    /// Labels catalog groups without implying that an unspecified board is compatible with every image.
+    private static String boardDisplayName(String board) {
+        if (board.isEmpty()) {
+            return Messages.get("gui.value.board.unspecified");
+        }
+        return board.startsWith("cpu:") ? Messages.get("gui.value.board.processor", board.substring(4)) : board;
     }
 
     /// Formats the selected local image option.
@@ -3359,350 +3413,6 @@ public final class MainWindow {
         return Messages.get("gui.value.os.none");
     }
 
-    /// Builds manufacturer choices from image metadata.
-    ///
-    /// @param images available images.
-    /// @return manufacturer options sorted by manufacturer name.
-    private static @Unmodifiable List<ManufacturerOption> manufacturerOptions(List<ImageEntry> images) {
-        Map<String, Integer> imageCounts = new LinkedHashMap<>();
-        Map<String, List<String>> boardNames = new LinkedHashMap<>();
-        for (ImageEntry image : images) {
-            Set<String> manufacturers = new HashSet<>();
-            for (ImageTarget target : image.targets()) {
-                String manufacturer = target.manufacturer();
-                if (manufacturers.add(manufacturer)) {
-                    imageCounts.merge(manufacturer, 1, Integer::sum);
-                }
-                List<String> boards = boardNames.computeIfAbsent(manufacturer, _ -> new ArrayList<>());
-                if (!boards.contains(target.board())) {
-                    boards.add(target.board());
-                }
-            }
-        }
-
-        ArrayList<ManufacturerOption> manufacturers = new ArrayList<>(imageCounts.size());
-        for (Map.Entry<String, Integer> entry : imageCounts.entrySet()) {
-            List<String> boards = boardNames.get(entry.getKey());
-            manufacturers.add(new ManufacturerOption(
-                    entry.getKey(),
-                    ManufacturerNames.displayName(entry.getKey()),
-                    boards == null ? 0 : boards.size(),
-                    entry.getValue()));
-        }
-        manufacturers.sort(Comparator.comparing(ManufacturerOption::displayName).thenComparing(ManufacturerOption::name));
-        return List.copyOf(manufacturers);
-    }
-
-    /// Builds board choices from image metadata.
-    ///
-    /// @param images available images.
-    /// @param manufacturerName selected manufacturer name.
-    /// @return board options sorted by board name.
-    private static @Unmodifiable List<BoardOption> boardOptions(
-            List<ImageEntry> images,
-            @Nullable String manufacturerName) {
-        Map<String, Integer> counts = new LinkedHashMap<>();
-        for (ImageEntry image : images) {
-            Set<String> boards = new HashSet<>();
-            for (ImageTarget target : image.targets()) {
-                if (target.matches(manufacturerName, null) && boards.add(target.board())) {
-                    counts.merge(target.board(), 1, Integer::sum);
-                }
-            }
-        }
-
-        ArrayList<BoardOption> boards = new ArrayList<>(counts.size());
-        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
-            boards.add(new BoardOption(entry.getKey(), entry.getValue()));
-        }
-        boards.sort(Comparator.comparing(BoardOption::name));
-        return List.copyOf(boards);
-    }
-
-    /// Filters images by the selected board.
-    ///
-    /// @param images available images.
-    /// @param manufacturerName selected manufacturer name.
-    /// @param boardName selected board name.
-    /// @return matching image list.
-    private static @Unmodifiable List<ImageEntry> filteredImages(
-            List<ImageEntry> images,
-            @Nullable String manufacturerName,
-            @Nullable String boardName) {
-        if (manufacturerName == null && boardName == null) {
-            return List.copyOf(images);
-        }
-
-        ArrayList<ImageEntry> filtered = new ArrayList<>();
-        for (ImageEntry image : images) {
-            if (image.targets().stream().anyMatch(target -> target.matches(manufacturerName, boardName))) {
-                filtered.add(image);
-            }
-        }
-        return List.copyOf(filtered);
-    }
-
-    /// Builds operating system categories from image metadata.
-    ///
-    /// @param images available images.
-    /// @return operating system categories sorted by name.
-    private static @Unmodifiable List<OperatingSystemCategoryOption> operatingSystemCategoryOptions(
-            List<ImageEntry> images) {
-        LinkedHashMap<String, String> names = new LinkedHashMap<>();
-        LinkedHashMap<String, Integer> counts = new LinkedHashMap<>();
-        for (ImageEntry image : images) {
-            String name = operatingSystemCategoryName(image);
-            String id = operatingSystemCategoryId(name);
-            names.putIfAbsent(id, name);
-            counts.merge(id, 1, Integer::sum);
-        }
-
-        ArrayList<OperatingSystemCategoryOption> categories = new ArrayList<>(names.size());
-        for (Map.Entry<String, String> entry : names.entrySet()) {
-            @Nullable Integer count = counts.get(entry.getKey());
-            categories.add(new OperatingSystemCategoryOption(
-                    entry.getKey(),
-                    entry.getValue(),
-                    count == null ? 0 : count));
-        }
-        categories.sort(Comparator.comparing(OperatingSystemCategoryOption::name));
-        return List.copyOf(categories);
-    }
-
-    /// Derives an operating system category id for one image.
-    ///
-    /// @param image image entry.
-    /// @return stable category id.
-    private static String operatingSystemCategoryId(ImageEntry image) {
-        return operatingSystemCategoryId(operatingSystemCategoryName(image));
-    }
-
-    /// Normalizes an operating system category name to a stable id.
-    ///
-    /// @param name category display name.
-    /// @return category id.
-    private static String operatingSystemCategoryId(String name) {
-        return normalizeCategorySearchText(name).trim().replace(' ', '-');
-    }
-
-    /// Derives an operating system category name for one image.
-    ///
-    /// @param image image entry.
-    /// @return category display name.
-    private static String operatingSystemCategoryName(ImageEntry image) {
-        String text = categorySourceText(image);
-        for (OperatingSystemCategoryAlias alias : OPERATING_SYSTEM_CATEGORY_ALIASES) {
-            if (text.contains(" " + normalizeCategorySearchText(alias.matchText()).trim() + " ")) {
-                return alias.name();
-            }
-        }
-
-        return fallbackOperatingSystemCategoryName(image.name());
-    }
-
-    /// Builds normalized text used by operating system category matching.
-    ///
-    /// @param image image entry.
-    /// @return normalized source text with word boundaries.
-    private static String categorySourceText(ImageEntry image) {
-        StringBuilder builder = new StringBuilder();
-        appendCategorySource(builder, image.name());
-        appendCategorySource(builder, image.slug());
-        appendCategorySource(builder, image.displayName());
-        appendCategorySource(builder, image.atom());
-        return normalizeCategorySearchText(builder.toString());
-    }
-
-    /// Appends one value to category matching source text.
-    ///
-    /// @param builder source text builder.
-    /// @param value value to append.
-    private static void appendCategorySource(StringBuilder builder, @Nullable String value) {
-        if (value != null && !value.isBlank()) {
-            if (!builder.isEmpty()) {
-                builder.append(' ');
-            }
-            builder.append(value);
-        }
-    }
-
-    /// Normalizes arbitrary text for category matching.
-    ///
-    /// @param text raw text.
-    /// @return normalized text padded with spaces.
-    private static String normalizeCategorySearchText(String text) {
-        StringBuilder builder = new StringBuilder(text.length() + 2);
-        builder.append(' ');
-        boolean previousSpace = true;
-        for (int i = 0; i < text.length(); i++) {
-            char ch = Character.toLowerCase(text.charAt(i));
-            if (Character.isLetterOrDigit(ch)) {
-                builder.append(ch);
-                previousSpace = false;
-            } else if (!previousSpace) {
-                builder.append(' ');
-                previousSpace = true;
-            }
-        }
-        if (!previousSpace) {
-            builder.append(' ');
-        }
-        return builder.toString();
-    }
-
-    /// Falls back to the first package-name segment as the category.
-    ///
-    /// @param name package name.
-    /// @return category display name.
-    private static String fallbackOperatingSystemCategoryName(String name) {
-        String trimmed = name.trim();
-        if (trimmed.isEmpty()) {
-            return Messages.get("gui.osCategory.other");
-        }
-
-        int delimiterIndex = trimmed.indexOf('-');
-        String token = delimiterIndex <= 0 ? trimmed : trimmed.substring(0, delimiterIndex);
-        token = token.strip();
-        if (token.isEmpty()) {
-            return Messages.get("gui.osCategory.other");
-        }
-        return titleCaseCategoryToken(token);
-    }
-
-    /// Converts an unknown package-name token into a readable category label.
-    ///
-    /// @param token package-name token.
-    /// @return display label.
-    private static String titleCaseCategoryToken(String token) {
-        String lower = token.toLowerCase(Locale.ROOT);
-        if (lower.length() <= 1) {
-            return lower.toUpperCase(Locale.ROOT);
-        }
-        return Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
-    }
-
-    /// Restores the current manufacturer when the dialog opens.
-    ///
-    /// The dialog never selects an item on the user's behalf: nothing is selected unless the user
-    /// previously chose a manufacturer and it is still offered.
-    ///
-    /// @param listView manufacturer list view.
-    /// @param manufacturerName selected manufacturer name.
-    private static void selectCurrentManufacturer(
-            ListView<ManufacturerOption> listView,
-            @Nullable String manufacturerName) {
-        if (manufacturerName == null) {
-            return;
-        }
-
-        for (int i = 0; i < listView.getItems().size(); i++) {
-            if (listView.getItems().get(i).name().equals(manufacturerName)) {
-                listView.getSelectionModel().select(i);
-                return;
-            }
-        }
-    }
-
-    /// Restores the current board when the dialog opens.
-    ///
-    /// The dialog never selects an item on the user's behalf: nothing is selected unless the user
-    /// previously chose a board and it is still offered.
-    ///
-    /// @param listView board list view.
-    /// @param boardName selected board name.
-    private static void selectCurrentBoard(ListView<BoardOption> listView, @Nullable String boardName) {
-        if (boardName == null) {
-            return;
-        }
-
-        for (int i = 0; i < listView.getItems().size(); i++) {
-            if (listView.getItems().get(i).name().equals(boardName)) {
-                listView.getSelectionModel().select(i);
-                return;
-            }
-        }
-    }
-
-    /// Restores the current block target when the dialog opens.
-    ///
-    /// The dialog never selects a target on the user's behalf, because writing to a device is
-    /// destructive: nothing is selected unless the user previously chose that target.
-    ///
-    /// @param listView target list view.
-    /// @param target selected target.
-    private static void selectCurrentBlockTarget(ListView<BlockDevice> listView, @Nullable FlashTarget target) {
-        @Nullable BlockDevice blockDevice = target == null ? null : target.blockDevice();
-        if (blockDevice == null) {
-            return;
-        }
-
-        for (int i = 0; i < listView.getItems().size(); i++) {
-            if (listView.getItems().get(i).id().equals(blockDevice.id())) {
-                listView.getSelectionModel().select(i);
-                return;
-            }
-        }
-    }
-
-    /// Restores the current fastboot target when the dialog opens.
-    ///
-    /// The dialog never selects a target on the user's behalf, because writing to a device is
-    /// destructive: nothing is selected unless the user previously chose that target.
-    ///
-    /// @param listView target list view.
-    /// @param target selected target.
-    private static void selectCurrentFastbootTarget(ListView<FastbootDevice> listView, @Nullable FlashTarget target) {
-        @Nullable FastbootDevice fastbootDevice = target == null ? null : target.fastbootDevice();
-        if (fastbootDevice == null) {
-            return;
-        }
-
-        for (int i = 0; i < listView.getItems().size(); i++) {
-            if (listView.getItems().get(i).id().equals(fastbootDevice.id())) {
-                listView.getSelectionModel().select(i);
-                return;
-            }
-        }
-    }
-
-    /// Finds one block device by id in a device list.
-    ///
-    /// @param devices device list.
-    /// @param id target device id.
-    /// @return matching block device, or null when not found.
-    private static @Nullable BlockDevice blockDeviceById(List<BlockDevice> devices, String id) {
-        for (BlockDevice device : devices) {
-            if (device.id().equals(id)) {
-                return device;
-            }
-        }
-        return null;
-    }
-
-    /// Returns whether a manufacturer option matches a search query.
-    ///
-    /// @param manufacturer manufacturer option.
-    /// @param query normalized query.
-    /// @return whether the option matches.
-    private static boolean manufacturerMatches(ManufacturerOption manufacturer, String query) {
-        return textMatches(manufacturer.name(), query)
-                || textMatches(manufacturer.displayName(), query)
-                || textMatches(Messages.get(
-                "gui.list.manufacturer",
-                manufacturer.displayName(),
-                manufacturer.boardCount(),
-                manufacturer.imageCount()), query);
-    }
-
-    /// Returns whether a board option matches a search query.
-    ///
-    /// @param board board option.
-    /// @param query normalized query.
-    /// @return whether the option matches.
-    private static boolean boardMatches(BoardOption board, String query) {
-        return textMatches(board.name(), query)
-                || textMatches(Messages.get("gui.list.board", board.name(), board.imageCount()), query);
-    }
 
     /// Returns whether an image entry matches a search query.
     ///
@@ -3711,14 +3421,19 @@ public final class MainWindow {
     /// @return whether the image matches.
     private static boolean imageMatches(ImageEntry image, String query) {
         return textMatches(image.displayName(), query)
-                || textMatches(operatingSystemCategoryName(image), query)
-                || image.targets().stream().anyMatch(target -> textMatches(target.manufacturer(), query)
-                        || textMatches(ManufacturerNames.displayName(target.manufacturer()), query)
-                        || textMatches(target.board(), query)
-                        || textMatches(target.variant(), query))
+                || textMatches(image.name(), query)
+                || textMatches(image.slug(), query)
                 || textMatches(image.strategy(), query)
                 || textMatches(image.atom(), query)
                 || textMatches(imageSupportLabel(image), query);
+    }
+
+    /// Matches search terms that describe one specific hardware association.
+    private static boolean imageTargetMatches(ImageTarget target, String query) {
+        return textMatches(target.manufacturer(), query)
+                || textMatches(ManufacturerNames.displayName(target.manufacturer()), query)
+                || textMatches(boardDisplayName(target.board()), query)
+                || textMatches(target.variant(), query);
     }
 
     /// Returns whether a target device matches a search query.
@@ -3753,6 +3468,17 @@ public final class MainWindow {
     /// @return whether the text matches.
     private static boolean textMatches(@Nullable String text, String query) {
         return text != null && text.toLowerCase(Locale.ROOT).contains(query);
+    }
+
+    /// Refreshes the affected row after a download or import without resetting catalog filters.
+    private void refreshCatalogCacheStatus(@Nullable ImageEntry image) {
+        if (image == null || displayedCatalog == null || catalogList == null) {
+            return;
+        }
+        var statuses = new LinkedHashMap<>(displayedCatalog.cacheStatuses());
+        statuses.put(image.atom(), imageCacheStatus(image));
+        displayedCatalog = new CatalogLoadResult(displayedCatalog.images(), Map.copyOf(statuses));
+        catalogList.refresh();
     }
 
     /// Reads cache statuses for a list of images.
@@ -3791,56 +3517,44 @@ public final class MainWindow {
         return cacheStatus == null ? ImageCacheStatus.unknown(image.distfiles().size()) : cacheStatus;
     }
 
-    /// Clears state-dependent list cell styles.
-    ///
-    /// @param cell list cell to reset.
-    private static void clearSelectionCellStyles(MFXLegacyListCell<?> cell) {
-        cell.getStyleClass().removeAll(
-                "flashable-image-cell",
-                "unsupported-image-cell",
-                "safe-target-cell",
-                "blocked-target-cell");
-    }
-
-    /// Clears state-dependent tree cell styles.
-    ///
-    /// @param cell tree cell to reset.
-    private static void clearSelectionTreeCellStyles(TreeCell<?> cell) {
-        cell.getStyleClass().removeAll(
-                "os-category-tree-cell",
-                "flashable-image-cell",
-                "unsupported-image-cell");
-    }
 
     /// Creates rich content for one image list cell.
     ///
     /// @param image image entry.
     /// @param cacheStatus image cache status.
     /// @return cell content.
-    private Node imageCellContent(ImageEntry image, ImageCacheStatus cacheStatus) {
-        Label title = new Label(image.displayName());
+    private static GridPane imageCellContent(ImageEntry image, ImageCacheStatus cacheStatus) {
+        GridPane row = new GridPane();
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setHgap(12);
+        for (int share : new int[]{49, 30, 21}) {
+            ColumnConstraints column = new ColumnConstraints();
+            column.setPercentWidth(share);
+            row.getColumnConstraints().add(column);
+        }
+        row.add(catalogCellText(image.displayName(), image.atom()), 0, 0);
+        row.add(catalogCellText(imageHardware(image), imageSuppliers(image)), 1, 0);
+        Label support = statusPill(imageSupportLabel(image),
+                catalogImageFlashable(image) ? "status-supported" : "status-blocked");
+        Label cache = statusPill(imageCacheStatusLabel(cacheStatus), imageCacheStatusStyle(cacheStatus));
+        VBox status = new VBox(3, support, cache);
+        status.setAlignment(Pos.CENTER_RIGHT);
+        row.add(status, 2, 0);
+        row.setMouseTransparent(true);
+        return row;
+    }
+
+    /// Pairs a scannable image attribute with its secondary identifier.
+    private static VBox catalogCellText(String value, String detail) {
+        Label title = new Label(value);
         title.setWrapText(true);
         title.getStyleClass().add("selection-title");
-
-        Label details = new Label(Messages.get(
-                "gui.image.details",
-                imageVariants(image),
-                image.strategy(),
-                imageCacheStatusLabel(cacheStatus)));
-        details.setWrapText(true);
-        details.getStyleClass().add("selection-detail");
-
-        Label supportStatus = statusPill(
-                imageSupportLabel(image),
-                catalogImageFlashable(image) ? "status-supported" : "status-blocked");
-        Label cacheStatusLabel = statusPill(imageCacheStatusLabel(cacheStatus), imageCacheStatusStyle(cacheStatus));
-        HBox statusRow = new HBox(6, supportStatus, cacheStatusLabel);
-        statusRow.getStyleClass().add("selection-pill-row");
-
-        VBox content = new VBox(4, title, details, statusRow);
-        content.getStyleClass().add("selection-cell-content");
-        content.setMouseTransparent(true);
-        return content;
+        Label secondary = new Label(detail);
+        secondary.setWrapText(true);
+        secondary.getStyleClass().add("selection-detail");
+        VBox text = new VBox(3, title, secondary);
+        text.setMinWidth(0);
+        return text;
     }
 
     /// Creates rich content for one target list cell.
@@ -3860,12 +3574,7 @@ public final class MainWindow {
         String safetyText = targetSafetyLabel(target);
         String statusText = safetyText.isEmpty() ? Messages.get("gui.target.ready") : safetyText;
         Label status = statusPill(statusText, writable ? "status-supported" : "status-blocked");
-        HBox statusRow = new HBox(status);
-        statusRow.getStyleClass().add("selection-pill-row");
-
-        VBox content = new VBox(4, title, details, statusRow);
-        content.getStyleClass().add("selection-cell-content");
-        return content;
+        return deviceRow(title, details, status);
     }
 
     /// Creates rich content for one fastboot target list cell.
@@ -3882,12 +3591,16 @@ public final class MainWindow {
         details.getStyleClass().add("selection-detail");
 
         Label status = statusPill(Messages.get("gui.fastboot.ready"), "status-supported");
-        HBox statusRow = new HBox(status);
-        statusRow.getStyleClass().add("selection-pill-row");
+        return deviceRow(title, details, status);
+    }
 
-        VBox content = new VBox(4, title, details, statusRow);
-        content.getStyleClass().add("selection-cell-content");
-        return content;
+    /// Keeps the device identity and state together above its path or serial.
+    private static Node deviceRow(Label title, Label details, Label status) {
+        HBox heading = new HBox(8, title, status);
+        heading.setAlignment(Pos.CENTER_LEFT);
+        VBox row = new VBox(4, heading, details);
+        row.setMinWidth(0);
+        return row;
     }
 
     /// Creates a compact status label.
@@ -3912,20 +3625,20 @@ public final class MainWindow {
         return Messages.get(
                 "gui.image.summary",
                 image.displayName(),
-                imageVariants(image),
+                imageHardware(image),
                 image.strategy(),
                 imageSupportLabel(image),
                 imageCacheStatusLabel(cacheStatus));
     }
 
-    /// Formats the distinct image variants associated with the selected manufacturer and board.
+    /// Formats the suppliers associated with the image.
     ///
     /// @param image image entry.
-    /// @return comma-separated variants matching the current selection.
-    private String imageVariants(ImageEntry image) {
+    /// @return distinct localized supplier names.
+    private static String imageSuppliers(ImageEntry image) {
         return String.join(", ", image.targets().stream()
-                .filter(target -> target.matches(state.manufacturerName(), state.boardName()))
-                .map(ImageTarget::variant)
+                .map(ImageTarget::manufacturer)
+                .map(ManufacturerNames::displayName)
                 .distinct()
                 .sorted()
                 .toList());
@@ -4155,17 +3868,6 @@ public final class MainWindow {
         return Messages.get("gui.target.blocked", builder);
     }
 
-    /// Creates the image-empty message for the current state.
-    ///
-    /// @return message shown to the user.
-    private String imageEmptyMessage() {
-        @Nullable String boardName = state.boardName();
-        if (boardName == null) {
-            return Messages.get("gui.image.empty");
-        }
-        return Messages.get("gui.image.emptyForBoard", boardName);
-    }
-
     /// Shows an informational dialog.
     ///
     /// @param title dialog title.
@@ -4240,7 +3942,7 @@ public final class MainWindow {
     ///
     /// @param title dialog title.
     /// @param content dialog content.
-    /// @param selectionView list or tree view whose items confirm the dialog on double-click.
+    /// @param selectionView list view whose items confirm the dialog on double-click.
     /// @param canConfirm whether the dialog can be confirmed with the current selection.
     /// @return whether the user accepted the dialog.
     private boolean showSearchableSelectionDialog(
@@ -4265,7 +3967,7 @@ public final class MainWindow {
     /// @param content dialog content.
     /// @param confirmKey confirm button message key.
     /// @param styleClass dialog style class.
-    /// @param doubleClickSelectionView list or tree view that confirms the dialog when an item is
+    /// @param doubleClickSelectionView list view that confirms the dialog when an item is
     ///        double-clicked, or null to keep confirmation on the confirm button only.
     /// @param canConfirm whether the dialog can be confirmed with the current selection, or null
     ///        when the dialog has no selection to satisfy.
@@ -4357,7 +4059,7 @@ public final class MainWindow {
         return decision.get();
     }
 
-    /// Shows a modal dialog with a cancel action.
+    /// Shows a modal dialog with an optional cancel action.
     ///
     /// @param title dialog title.
     /// @param header dialog header.
@@ -4503,7 +4205,7 @@ public final class MainWindow {
     /// same confirmation as the primary action button. The handler is registered as an event
     /// filter so that list skins which consume mouse clicks cannot swallow the gesture.
     ///
-    /// @param selectionView selection list or tree view.
+    /// @param selectionView selection list view.
     /// @param accept action that accepts and closes the dialog.
     private static void installDoubleClickAccept(Control selectionView, Runnable accept) {
         selectionView.addEventFilter(MouseEvent.MOUSE_CLICKED, event -> {
@@ -4515,7 +4217,7 @@ public final class MainWindow {
         });
     }
 
-    /// Finds the selectable list or tree cell that contains a mouse event target.
+    /// Finds the selectable list cell that contains a mouse event target.
     ///
     /// @param target mouse event target.
     /// @return containing selection cell, or null when the event did not hit a selectable item.
@@ -4523,29 +4225,11 @@ public final class MainWindow {
         Node node = target instanceof Node eventNode ? eventNode : null;
         while (node != null) {
             if (node instanceof Cell<?> cell) {
-                return isSelectableCell(cell) ? cell : null;
+                return cell.isEmpty() ? null : cell;
             }
             node = node.getParent();
         }
         return null;
-    }
-
-    /// Returns whether a cell represents an item that a double-click may confirm.
-    ///
-    /// Tree category nodes are not selectable, so double-clicking a category does not close the
-    /// operating system dialog without a choice.
-    ///
-    /// @param cell list or tree cell.
-    /// @return whether a double-clicked cell should confirm the dialog.
-    private static boolean isSelectableCell(Cell<?> cell) {
-        if (cell.isEmpty()) {
-            return false;
-        }
-        if (cell instanceof TreeCell<?> treeCell) {
-            @Nullable TreeItem<?> item = treeCell.getTreeItem();
-            return item != null && item.isLeaf();
-        }
-        return true;
     }
 
     /// Creates a MaterialFX dialog button.
@@ -4598,64 +4282,41 @@ public final class MainWindow {
         LATER
     }
 
-    /// Result of loading the image catalog for manufacturer selection.
+    /// Result of loading the image catalog for the image picker.
     ///
-    /// @param catalog loaded image catalog.
-    /// @param metadataUpdated whether repository metadata was refreshed before loading.
+    /// @param images browsable catalog entries.
+    /// @param cacheStatuses cache statuses keyed by image atom.
     @NotNullByDefault
-    private record CatalogLoadResult(ImageCatalog catalog, boolean metadataUpdated) {
+    record CatalogLoadResult(@Unmodifiable List<ImageEntry> images,
+                                     @Unmodifiable Map<String, ImageCacheStatus> cacheStatuses) {
     }
 
     /// Holds the current guided workflow selections.
     ///
-    /// @param manufacturerName selected manufacturer name.
-    /// @param boardName selected board name.
     /// @param image selected operating system image.
     /// @param localImage selected local image file.
     /// @param target selected target device.
+    /// @param imported whether the selected catalog entry was prepared from local files.
     @NotNullByDefault
     private record WizardState(
-            @Nullable String manufacturerName,
-            @Nullable String boardName,
             @Nullable ImageEntry image,
             @Nullable Path localImage,
-            @Nullable FlashTarget target) {
+            @Nullable FlashTarget target,
+            boolean imported) {
+        /// Creates a selection without an imported catalog entry.
+        private WizardState(@Nullable ImageEntry image, @Nullable Path localImage, @Nullable FlashTarget target) {
+            this(image, localImage, target, false);
+        }
+
+        /// Replaces the destination without changing how the source was selected.
+        private WizardState withTarget(@Nullable FlashTarget target) {
+            return new WizardState(image, localImage, target, imported);
+        }
     }
 
-    /// Manufacturer option derived from image metadata.
-    ///
-    /// @param name manufacturer metadata name.
-    /// @param displayName localized manufacturer display name.
-    /// @param boardCount number of boards available for the manufacturer.
-    /// @param imageCount number of images available for the manufacturer.
+    /// Pages of the user-driven flashing workflow.
     @NotNullByDefault
-    private record ManufacturerOption(String name, String displayName, int boardCount, int imageCount) {
-    }
-
-    /// Board option derived from image metadata.
-    ///
-    /// @param name board name.
-    /// @param imageCount number of images available for the board.
-    @NotNullByDefault
-    private record BoardOption(String name, int imageCount) {
-    }
-
-    /// Operating system category alias used for image metadata inference.
-    ///
-    /// @param matchText token recognized from image metadata.
-    /// @param name category display name.
-    @NotNullByDefault
-    private record OperatingSystemCategoryAlias(String matchText, String name) {
-    }
-
-    /// Operating system category option shown in the image picker.
-    ///
-    /// @param id stable category id.
-    /// @param name category display name.
-    /// @param imageCount number of images in the category.
-    @NotNullByDefault
-    private record OperatingSystemCategoryOption(String id, String name, int imageCount) {
-    }
+    private enum WizardStep { IMAGE, TARGET, REVIEW }
 
     /// JavaFX controls for one flash phase progress row.
     ///
@@ -4667,14 +4328,5 @@ public final class MainWindow {
             Label message,
             Label percent,
             MFXProgressBar progressBar) {
-    }
-
-    /// Operating system tree node shown in the image picker.
-    ///
-    /// @param name category display name for category nodes.
-    /// @param image image entry for leaf nodes.
-    /// @param imageCount visible image count for category nodes.
-    @NotNullByDefault
-    record OperatingSystemTreeNode(String name, @Nullable ImageEntry image, int imageCount) {
     }
 }
