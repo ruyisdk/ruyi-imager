@@ -928,19 +928,19 @@ fun libericaJdkBundle(platform: String, version: String): JlinkJdkBundle {
     val executableName = if (platform.startsWith("windows-")) "jlink.exe" else "jlink"
     val (sha256, sizeBytes) = when (platform) {
         "windows-x86_64" ->
-            "80ade5141e02d802e155e41db91cd6af7db1e9b09ad18bdf1184d7adacaa5a1a" to 347_975_100L
+            "e83230a135cf3b800bd1c04881e1f010ab87bb40395962a607a4b81538bcae85" to 347_905_175L
         "windows-aarch64" ->
-            "de0c015cddebece2f09c3e38efd6ec2e3323cf8722f44c1b7e800947427e6541" to 230_735_410L
+            "6f6673ca9fda612f2b063ea92ea27f108c90f85da0d5182d2d4d162ddf41368c" to 230_664_795L
         "macos-x86_64" ->
-            "21ce6d039f7fd228695dc503937de6e52a5d9377517c13faf55d622af7970946" to 354_588_245L
+            "9353acc6eeb8f750441d04a989927f080425d5e444a4e51c95bac82afa561dc2" to 354_629_334L
         "macos-aarch64" ->
-            "fc9ed889cb431c9c400bc1e014b01dadc88a7cba83992367673879f95b6b98ac" to 348_521_606L
+            "c40e9e64056087ad1394dce8b08ebadd16f94cf1ad6943fe104730b1c0474db3" to 348_543_281L
         "linux-x86_64" ->
-            "7fc9f107c456c60b5b1afbdf4ed413ca92d42690ed56ed26166efed11620f454" to 377_287_742L
+            "85e512bd96f8b6d077de00dcbf2563f1d8bffa16f1ff9eeb23f082473e6f1671" to 377_413_394L
         "linux-aarch64" ->
-            "2a32560f8d4ab333f8cc81aa8435dbafbe31a1f73e05db9be0747f6da6cb6b31" to 371_806_964L
+            "0e6e8641180d5d872be787e49eb851e9cc1d30c084f74aeff5ecbc9ac56308ff" to 371_819_911L
         "linux-riscv64" ->
-            "b66c065150ac1b0451ad6fd44a8dfa5695e322eb17c2f2a1e50da723a34fd9ab" to 205_040_562L
+            "0bb620b30bf09a5211da0ac401072d7294142e685a3ad469d97ba92be031a941" to 205_069_766L
         else -> error("Unsupported jlink target platform: $platform")
     }
     return JlinkJdkBundle(
