@@ -18,7 +18,7 @@ wrapper-neo = "0.4.0"
 # Bundled archives also require matching checksums and sizes in app/build.gradle.kts.
 liberica = "25.0.5.1+5"
 riscv64-javafx = "25.0.4"
-platform-tools = "37.0.1"
+platform-tools = "37.0.3"
 
 [libraries]
 annotations = { module = "org.jetbrains:annotations", version.ref = "annotations" }
