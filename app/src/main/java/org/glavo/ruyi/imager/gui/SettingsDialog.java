@@ -10,7 +10,6 @@ import javafx.geometry.Pos;
 import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.ColumnConstraints;
@@ -21,6 +20,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import org.glavo.m3fx.controls.M3Button;
+import org.glavo.m3fx.controls.M3CheckBox;
 import org.glavo.m3fx.controls.M3ComboBox;
 import org.glavo.m3fx.controls.M3ProgressBar;
 import org.glavo.ruyi.imager.i18n.Messages;
@@ -49,7 +49,7 @@ final class SettingsDialog {
     private final M3ComboBox<LanguageOption> languageSelector;
 
     /// Automatic application update check option.
-    private final CheckBox automaticUpdateChecks;
+    private final M3CheckBox automaticUpdateChecks;
 
     /// Application update channel selector.
     private final M3ComboBox<UpdateChannel> updateChannelSelector;
@@ -94,7 +94,7 @@ final class SettingsDialog {
             UpdateChannel updateChannel,
             ObservableBooleanValue busy) {
         this.languageSelector = createLanguageSelector(locale);
-        this.automaticUpdateChecks = new CheckBox(Messages.get("gui.settings.automaticUpdateChecks"));
+        this.automaticUpdateChecks = new M3CheckBox(Messages.get("gui.settings.automaticUpdateChecks"));
         this.automaticUpdateChecks.setSelected(automaticUpdateChecks);
         this.automaticUpdateChecks.getStyleClass().add("settings-checkbox");
         this.updateChannelSelector = createUpdateChannelSelector(updateChannel);

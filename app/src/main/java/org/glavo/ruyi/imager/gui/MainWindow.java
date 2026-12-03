@@ -19,8 +19,6 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ObservableBooleanValue;
-import javafx.collections.FXCollections;
-import javafx.collections.transformation.FilteredList;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
@@ -29,22 +27,12 @@ import javafx.scene.Node;
 import javafx.scene.Group;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
-import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBase;
-import javafx.scene.control.Cell;
-import javafx.scene.control.CheckBox;
-import javafx.scene.control.Control;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
-import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressBar;
-import javafx.scene.control.ProgressIndicator;
-import javafx.scene.control.RadioButton;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleGroup;
-import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
@@ -65,10 +53,21 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.glavo.m3fx.controls.M3Button;
+import org.glavo.m3fx.controls.M3ButtonVariant;
+import org.glavo.m3fx.controls.M3CheckBox;
 import org.glavo.m3fx.controls.M3ComboBox;
 import org.glavo.m3fx.controls.M3DialogPane;
+import org.glavo.m3fx.controls.M3ListCell;
+import org.glavo.m3fx.controls.M3ListItem;
+import org.glavo.m3fx.controls.M3ListView;
+import org.glavo.m3fx.controls.M3SelectionMode;
 import org.glavo.m3fx.controls.M3ProgressBar;
+import org.glavo.m3fx.controls.M3ProgressIndicator;
+import org.glavo.m3fx.controls.M3RadioButton;
 import org.glavo.m3fx.controls.M3ScrollPane;
+import org.glavo.m3fx.controls.M3TextField;
+import org.glavo.m3fx.controls.M3TextInputVariant;
+import org.glavo.m3fx.controls.M3Tooltip;
 import org.glavo.m3fx.theme.M3Theme;
 import org.glavo.m3fx.theme.M3ThemeManager;
 import org.glavo.ruyi.imager.core.AppServices;
@@ -205,6 +204,9 @@ public final class MainWindow {
     /// Status text shown in the top bar.
     private final Label statusLabel = new Label();
 
+    /// Exposes the full status when the footer truncates it.
+    private final M3Tooltip statusTooltip = new M3Tooltip();
+
     /// Progress bar shown for background work.
     private final M3ProgressBar progressBar = new M3ProgressBar(0);
 
@@ -234,7 +236,7 @@ public final class MainWindow {
     /// Body to restore if another navigation interrupts its entrance.
     private @Nullable Node transitioningBody;
     /// Step indicators, in navigation order.
-    private final List<Button> stepButtons = new ArrayList<>();
+    private final List<M3Button> stepButtons = new ArrayList<>();
     /// Advances from target selection to review without writing.
     private final M3Button reviewButton = localizedButton("gui.wizard.next");
     /// Refreshes target enumeration without implicitly restoring a selection.
@@ -255,7 +257,7 @@ public final class MainWindow {
     private final StackPane catalogSurface = new StackPane();
 
     /// Current catalog browser, absent before the first successful load.
-    private @Nullable ListView<ImageEntry> catalogList;
+    private @Nullable M3ListView<ImageEntry> catalogList;
 
     /// Background catalog load, independent of foreground flash and local-file operations.
     private final ObjectProperty<@Nullable Task<CatalogLoadResult>> catalogTask = new SimpleObjectProperty<>();
@@ -309,7 +311,7 @@ public final class MainWindow {
     private final M3Button flashButton = localizedButton("gui.wizard.start");
 
     /// Each visit to the review page requires a new acknowledgement of the destination.
-    private final CheckBox targetConfirmed = new CheckBox();
+    private final M3CheckBox targetConfirmed = new M3CheckBox();
 
     /// Cancel action shown while a flash operation is active.
     private final M3Button cancelFlashButton = localizedButton("gui.button.cancelFlash");
@@ -600,11 +602,10 @@ public final class MainWindow {
         statusLabel.setMaxHeight(20);
         statusLabel.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(statusLabel, Priority.ALWAYS);
-        Tooltip statusTooltip = new Tooltip();
         statusTooltip.textProperty().bind(statusLabel.textProperty());
         statusTooltip.setWrapText(true);
         statusTooltip.setMaxWidth(520);
-        statusLabel.setTooltip(statusTooltip);
+        M3Tooltip.install(statusLabel, statusTooltip);
         progressBar.setPrefWidth(180);
         progressBar.setMinWidth(180);
         progressBar.setMaxWidth(180);
@@ -723,7 +724,7 @@ public final class MainWindow {
         targetHeader.setAlignment(Pos.CENTER_LEFT);
         deviceSurface.setAlignment(Pos.TOP_LEFT);
         deviceSurface.setMinHeight(Region.USE_PREF_SIZE);
-        ScrollPane devices = wizardPageScroll(deviceSurface);
+        M3ScrollPane devices = wizardPageScroll(deviceSurface);
         devices.getStyleClass().add("device-scroll");
         VBox.setVgrow(targetBody, Priority.ALWAYS);
         VBox.setVgrow(reviewBody, Priority.ALWAYS);
@@ -750,8 +751,8 @@ public final class MainWindow {
     }
 
     /// Keeps overflowing page content scrollable without moving the bottom actions.
-    private static ScrollPane wizardPageScroll(Node content) {
-        ScrollPane scroll = new ScrollPane(content);
+    private static M3ScrollPane wizardPageScroll(Node content) {
+        M3ScrollPane scroll = new M3ScrollPane(content);
         scroll.setFitToWidth(true);
         scroll.setFitToHeight(true);
         scroll.setMinHeight(0);
@@ -782,7 +783,7 @@ public final class MainWindow {
     }
 
     /// Builds a backward navigation entry with an optional selection summary.
-    private Button stepButton(WizardStep destination, String key, @Nullable Label detail) {
+    private M3Button stepButton(WizardStep destination, String key, @Nullable Label detail) {
         Label number = new Label(Integer.toString(destination.ordinal() + 1));
         number.getStyleClass().add("wizard-number");
         Label title = localizedLabel(key);
@@ -795,16 +796,17 @@ public final class MainWindow {
             detail.setMinWidth(0);
             detail.visibleProperty().bind(detail.textProperty().isNotEmpty());
             detail.managedProperty().bind(detail.visibleProperty());
-            Tooltip tooltip = new Tooltip();
+            M3Tooltip tooltip = new M3Tooltip();
             tooltip.textProperty().bind(detail.textProperty());
-            detail.setTooltip(tooltip);
+            M3Tooltip.install(detail, tooltip);
             labels.getChildren().add(detail);
         }
         HBox graphic = new HBox(8, number, labels);
         graphic.setAlignment(Pos.CENTER_LEFT);
         graphic.setMinWidth(0);
         graphic.setMaxHeight(Region.USE_PREF_SIZE);
-        Button button = new Button("", graphic);
+        M3Button button = new M3Button("", graphic);
+        button.setVariant(M3ButtonVariant.TEXT);
         button.accessibleTextProperty().bind(title.textProperty());
         button.getStyleClass().add("wizard-step");
         button.setMinWidth(0);
@@ -957,8 +959,9 @@ public final class MainWindow {
     ///
     /// @param <T> item type.
     /// @return selection list view.
-    private static <T> ListView<T> selectionListView() {
-        ListView<T> listView = new ListView<>();
+    static <T> M3ListView<T> selectionListView() {
+        M3ListView<T> listView = new M3ListView<>();
+        listView.setSelectionMode(M3SelectionMode.SINGLE);
         listView.getStyleClass().add("selection-list-view");
         listView.setEffect(null);
         listView.setMinSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
@@ -968,8 +971,9 @@ public final class MainWindow {
     }
 
     /// Creates the resizable image list used in the main window.
-    static ListView<ImageEntry> catalogListView() {
-        ListView<ImageEntry> listView = new ListView<>();
+    static M3ListView<ImageEntry> catalogListView() {
+        M3ListView<ImageEntry> listView = new M3ListView<>();
+        listView.setSelectionMode(M3SelectionMode.SINGLE);
         listView.getStyleClass().add("catalog-list-view");
         listView.setMinSize(0, 80);
         listView.setPrefSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
@@ -992,32 +996,23 @@ public final class MainWindow {
     /// @return searchable selection content.
     static <T> Node searchableSelectionContent(
             String header,
-            ListView<T> listView,
+            M3ListView<T> listView,
             List<T> items,
             BiPredicate<T, String> matcher) {
         TextField searchField = selectionSearchField();
 
-        FilteredList<T> filteredItems = new FilteredList<>(FXCollections.observableArrayList(items));
-        listView.setItems(filteredItems);
+        listView.getItems().setAll(items);
         Runnable refresh = () -> {
             String query = normalizeSearchQuery(searchField.getText());
-            @Nullable T selected = listView.getSelectionModel().getSelectedItem();
-            filteredItems.setPredicate(item -> query.isEmpty() || matcher.test(item, query));
-            // Filtering never selects an item on the user's behalf: it either restores the item the
-            // user chose or drops the selection, so the dialog cannot confirm a hidden item or one
-            // that the rebuild pushed onto the selected index.
-            if (selected != null && filteredItems.contains(selected)) {
-                listView.getSelectionModel().select(selected);
-            } else {
-                listView.getSelectionModel().clearSelection();
-            }
+            @Nullable T selected = listView.getSelectedItem();
+            replaceSelectionItems(listView, items.stream()
+                    .filter(item -> query.isEmpty() || matcher.test(item, query)).toList(), selected);
         };
         searchField.textProperty().addListener((_, _, _) -> refresh.run());
 
-        BooleanBinding listEmpty = Bindings.isEmpty(filteredItems);
-        listView.setPlaceholder(selectionEmptyState());
+        BooleanBinding listEmpty = Bindings.isEmpty(listView.getItems());
         Label selectHint = selectionRequiredHint(selectionCanConfirm(listView).not(), listEmpty);
-        VBox content = new VBox(10, selectionHeaderRow(header, searchField), listView, selectHint);
+        VBox content = new VBox(10, selectionHeaderRow(header, searchField), listWithEmptyState(listView), selectHint);
         content.setMinWidth(SELECTION_LIST_WIDTH);
         content.setPrefWidth(SELECTION_LIST_WIDTH);
         content.setMaxWidth(SELECTION_LIST_WIDTH);
@@ -1026,9 +1021,45 @@ public final class MainWindow {
         return content;
     }
 
+    /// Keeps only a still-visible explicit selection after filtering.
+    private static <T> void replaceSelectionItems(M3ListView<T> list, List<T> items, @Nullable T selected) {
+        if (!list.getItems().equals(items)) {
+            boolean sameCount = list.getItems().size() == items.size();
+            list.getItems().setAll(items);
+            if (sameCount) {
+                refreshRenderedItems(list);
+            }
+        }
+        int index = selected == null ? -1 : items.indexOf(selected);
+        if (index < 0) {
+            list.clearSelection();
+        } else {
+            list.selectIndex(index);
+        }
+    }
+
+    /// Reassigns attached virtual cells when row data changes without changing the row count.
+    private static void refreshRenderedItems(M3ListView<?> list) {
+        for (Node node : list.lookupAll(".m3-list-view-cell")) {
+            if (node instanceof M3ListCell<?> cell && cell.getListView() == list && !cell.isEmpty()) {
+                cell.updateIndex(cell.getIndex());
+            }
+        }
+    }
+
+    /// Overlays the no-match message without changing the list's layout or focus target.
+    private static StackPane listWithEmptyState(M3ListView<?> list) {
+        VBox empty = selectionEmptyState();
+        empty.getStyleClass().add("selection-empty-state");
+        empty.setMouseTransparent(true);
+        empty.visibleProperty().bind(Bindings.isEmpty(list.getItems()));
+        empty.managedProperty().bind(empty.visibleProperty());
+        return new StackPane(list, empty);
+    }
+
     /// Returns whether the list has a selection to confirm.
-    static BooleanBinding selectionCanConfirm(ListView<?> listView) {
-        return listView.getSelectionModel().selectedItemProperty().isNotNull();
+    static BooleanBinding selectionCanConfirm(M3ListView<?> listView) {
+        return listView.selectedItemProperty().isNotNull();
     }
 
     /// Creates the hint shown while a selection dialog has items but no confirmable selection.
@@ -1069,7 +1100,8 @@ public final class MainWindow {
     ///
     /// @return selection search field.
     private static TextField selectionSearchField() {
-        TextField searchField = new TextField();
+        M3TextField searchField = new M3TextField();
+        searchField.setVariant(M3TextInputVariant.OUTLINED);
         searchField.promptTextProperty().bind(Messages.binding("gui.search.placeholder"));
         searchField.setMinWidth(320.0);
         searchField.setPrefWidth(320.0);
@@ -1107,9 +1139,11 @@ public final class MainWindow {
             Function<String, String> displayName) {
         M3ComboBox<FilterChoice> filter = new M3ComboBox<>();
         filter.setId(id);
+        filter.setVariant(M3TextInputVariant.OUTLINED);
+        filter.getStyleClass().add("catalog-filter");
         filter.setAccessibleText(Messages.get(labelKey));
-        filter.setPrefWidth(155);
-        filter.setMaxWidth(155);
+        filter.setPrefWidth(170);
+        filter.setMaxWidth(170);
         filter.getItems().add(new FilterChoice(null));
         filter.setConverter(choice -> choice == null || choice.value() == null
                 ? Messages.get(allKey) : displayName.apply(choice.value()));
@@ -1154,7 +1188,7 @@ public final class MainWindow {
     /// @return operating system selection content.
     static Node operatingSystemSelectionContent(
             String header,
-            ListView<ImageEntry> listView,
+            M3ListView<ImageEntry> listView,
             List<ImageEntry> images,
             @Nullable ImageEntry currentImage, Consumer<@Nullable ImageEntry> onSelection) {
         TextField searchField = selectionSearchField();
@@ -1165,7 +1199,7 @@ public final class MainWindow {
                 MainWindow::boardDisplayName);
         var variantFilter = catalogFilter("image-variant-filter", "gui.image.variant",
                 "gui.image.allVariants", Function.identity());
-        CheckBox flashableOnly = new CheckBox();
+        M3CheckBox flashableOnly = new M3CheckBox();
         flashableOnly.getStyleClass().add("catalog-flashable-filter");
         flashableOnly.textProperty().bind(Messages.binding("gui.image.flashableOnly"));
         FlowPane filters = new FlowPane(8, 6, supplierFilter, boardFilter, variantFilter, flashableOnly);
@@ -1230,29 +1264,23 @@ public final class MainWindow {
                 updateFilterOptions(boardFilter, boards, board);
                 updateFilterOptions(variantFilter, variants, variant);
                 updateFilterOptions(supplierFilter, suppliers, supplier);
-                listView.getItems().setAll(filtered);
-                int index = selected == null ? -1 : filtered.indexOf(selected);
-                if (index >= 0) {
-                    listView.getSelectionModel().select(index);
-                } else {
-                    listView.getSelectionModel().clearSelection();
-                }
+                replaceSelectionItems(listView, filtered, selected);
             } finally {
                 rebuilding.set(false);
             }
-            if (selected != null && listView.getSelectionModel().getSelectedItem() == null) {
+            if (selected != null && listView.getSelectedItem() == null) {
                 onSelection.accept(null);
             }
         };
 
-        InvalidationListener changed = _ -> refreshList.accept(listView.getSelectionModel().getSelectedItem());
+        InvalidationListener changed = _ -> refreshList.accept(listView.getSelectedItem());
         searchField.textProperty().addListener(changed);
         boardFilter.valueProperty().addListener(changed);
         supplierFilter.valueProperty().addListener(changed);
         variantFilter.valueProperty().addListener(changed);
         flashableOnly.selectedProperty().addListener(changed);
         reset.setOnAction(_ -> {
-            @Nullable ImageEntry selected = listView.getSelectionModel().getSelectedItem();
+            @Nullable ImageEntry selected = listView.getSelectedItem();
             rebuilding.set(true);
             try {
                 searchField.clear();
@@ -1266,18 +1294,18 @@ public final class MainWindow {
             refreshList.accept(selected);
         });
         refreshList.accept(currentImage);
-        listView.getSelectionModel().selectedItemProperty().addListener((_, _, selected) -> {
+        listView.selectedItemProperty().addListener((_, _, selected) -> {
             if (!rebuilding.get()) {
                 onSelection.accept(selected);
             }
         });
 
-        listView.setPlaceholder(selectionEmptyState());
+        StackPane listArea = listWithEmptyState(listView);
         HBox heading = selectionHeaderRow(header, searchField);
         heading.setMinWidth(0);
         heading.setMaxWidth(Double.MAX_VALUE);
-        VBox content = new VBox(8, heading, filterRow, listView);
-        VBox.setVgrow(listView, Priority.ALWAYS);
+        VBox content = new VBox(8, heading, filterRow, listArea);
+        VBox.setVgrow(listArea, Priority.ALWAYS);
         return content;
     }
 
@@ -1681,7 +1709,7 @@ public final class MainWindow {
             return;
         }
 
-        ListView<ImageEntry> listView = catalogListView();
+        M3ListView<ImageEntry> listView = catalogListView();
         String header = Messages.get("gui.dialog.chooseOperatingSystem.header");
         catalogList = listView;
         Node content = operatingSystemSelectionContent(header, listView, images,
@@ -1694,23 +1722,17 @@ public final class MainWindow {
                         refreshState();
                     }
                 });
-        listView.setCellFactory(_ -> new ListCell<>() {
+        listView.setCellFactory(view -> new M3ListCell<>(view) {
             /// Displays the image details and its current cache and writer status.
             @Override
-            protected void updateItem(@Nullable ImageEntry image, boolean empty) {
-                super.updateItem(image, empty);
-                getStyleClass().removeAll("flashable-image-cell", "unsupported-image-cell");
-                if (empty || image == null) {
-                    setGraphic(null);
-                    return;
-                }
-
+            protected void updateListItem(M3ListItem item, ImageEntry image) {
                 GridPane row = imageCellContent(image,
                         cacheStatus(displayedCatalog == null ? Map.of() : displayedCatalog.cacheStatuses(), image));
-                // Leave room for list padding and the vertical scrollbar.
-                row.prefWidthProperty().bind(listView.widthProperty().subtract(48));
-                setGraphic(row);
-                getStyleClass().add(catalogImageFlashable(image) ? "flashable-image-cell" : "unsupported-image-cell");
+                row.prefWidthProperty().bind(view.widthProperty().subtract(48));
+                item.setLeading(row);
+                item.setAccessibleText(image.displayName());
+                item.getStyleClass().removeAll("flashable-image-cell", "unsupported-image-cell");
+                item.getStyleClass().add(catalogImageFlashable(image) ? "flashable-image-cell" : "unsupported-image-cell");
             }
         });
 
@@ -1783,31 +1805,14 @@ public final class MainWindow {
             }
             return;
         }
-        ListView<LocalImageMatch> list = selectionListView();
+        M3ListView<LocalImageMatch> list = localCandidateListView();
         Node candidates = searchableSelectionContent(Messages.get("gui.local.chooseCandidate"), list, matches,
                 (match, query) -> (match.image().displayName() + " " + match.image().atom())
                         .toLowerCase(Locale.ROOT).contains(query));
-        list.setCellFactory(_ -> new ListCell<>() {
-            /// Shows the exact image, targets, strategy, and component count before confirmation.
-            @Override
-            protected void updateItem(@Nullable LocalImageMatch match, boolean empty) {
-                super.updateItem(match, empty);
-                if (empty || match == null) {
-                    setText(null);
-                } else {
-                    ImageEntry image = match.image();
-                    setText(Messages.get("gui.local.candidate", image.displayName(), image.version(), image.atom(),
-                            imageHardware(image),
-                            image.strategy(), image.components().size(),
-                            catalogImageFlashable(image) ? "" : Messages.get("gui.image.support.writerUnsupported")));
-                    setWrapText(true);
-                }
-            }
-        });
         if (!showSearchableSelectionDialog(Messages.get("gui.local.chooseCandidate"), candidates, list, selectionCanConfirm(list))) {
             return;
         }
-        ImageEntry image = list.getSelectionModel().getSelectedItem().image();
+        ImageEntry image = list.getSelectedItem().image();
         if (!catalogImageFlashable(image)) {
             showInfo(Messages.get("gui.dialog.imageError"), Messages.get("gui.image.support.writerUnsupported"));
             return;
@@ -1815,10 +1820,34 @@ public final class MainWindow {
         prepareLocalImage(image, List.of(source), false);
     }
 
+    /// Creates the searchable chooser's virtualized, wrapping candidate rows.
+    static M3ListView<LocalImageMatch> localCandidateListView() {
+        M3ListView<LocalImageMatch> list = selectionListView();
+        list.setCellFactory(view -> new M3ListCell<>(view) {
+            /// Constrains long headlines to the viewport so they wrap instead of widening the virtual flow.
+            @Override
+            protected M3ListItem createListItem() {
+                M3ListItem item = super.createListItem();
+                item.prefWidthProperty().bind(view.widthProperty().subtract(32));
+                return item;
+            }
+
+            /// Shows the exact image, targets, strategy, and component count before confirmation.
+            @Override
+            protected void updateListItem(M3ListItem item, LocalImageMatch match) {
+                ImageEntry image = match.image();
+                item.setHeadlineText(Messages.get("gui.local.candidate", image.displayName(), image.version(),
+                        image.atom(), imageHardware(image), image.strategy(), image.components().size(),
+                        catalogImageFlashable(image) ? "" : Messages.get("gui.image.support.writerUnsupported")));
+            }
+        });
+        return list;
+    }
+
     /// Stores an explicitly requested raw write and clears any previously selected device.
     private void selectRawLocalImage(Path source) {
         if (catalogList != null) {
-            catalogList.getSelectionModel().clearSelection();
+            catalogList.clearSelection();
         }
         deviceSurface.getChildren().clear();
         state = new WizardState(null, source, null);
@@ -1851,7 +1880,7 @@ public final class MainWindow {
     /// Activates a prepared image and requires a fresh physical device selection.
     private void selectPreparedLocalImage(ImageEntry image) {
         if (catalogList != null) {
-            catalogList.getSelectionModel().clearSelection();
+            catalogList.clearSelection();
         }
         deviceSurface.getChildren().clear();
         state = new WizardState(image, null, null, true);
@@ -1861,7 +1890,7 @@ public final class MainWindow {
 
     /// Offers additional local files or an explicitly authorized download for missing components.
     private void showMissingLocalFiles(ImageEntry image, List<RuyiDistfile> missing) {
-        ListView<String> actions = selectionListView();
+        M3ListView<String> actions = selectionListView();
         actions.getItems().add(Messages.get("gui.local.addFiles"));
         if (missing.stream().noneMatch(RuyiDistfile::fetchRestricted)) {
             actions.getItems().add(Messages.get("gui.local.downloadMissing"));
@@ -1879,7 +1908,7 @@ public final class MainWindow {
         if (!showSelectionDialog(Messages.get("gui.local.incomplete"), Messages.get("gui.local.incomplete"), content, selectionCanConfirm(actions))) {
             return;
         }
-        if (actions.getSelectionModel().getSelectedIndex() == 1) {
+        if (actions.getSelectedIndex() == 1) {
             prepareLocalImage(image, List.of(), true);
         } else {
             FileChooser chooser = new FileChooser();
@@ -1948,7 +1977,8 @@ public final class MainWindow {
 
     /// Centers an indeterminate indicator and its current status in the page.
     private static VBox loadingView(Label status) {
-        ProgressIndicator spinner = new ProgressIndicator(ProgressIndicator.INDETERMINATE_PROGRESS);
+        M3ProgressIndicator spinner = new M3ProgressIndicator(M3ProgressIndicator.INDETERMINATE_PROGRESS);
+        spinner.setIndicatorSize(32);
         spinner.setPrefSize(32, 32);
         spinner.setMaxSize(32, 32);
         status.setWrapText(true);
@@ -2009,7 +2039,7 @@ public final class MainWindow {
         ToggleGroup group = new ToggleGroup();
         for (T device : devices) {
             FlashTarget target = toTarget.apply(device);
-            RadioButton choice = new RadioButton();
+            M3RadioButton choice = new M3RadioButton();
             choice.setAccessibleText(targetLabel(target));
             choice.setUserData(target);
             choice.setToggleGroup(group);
@@ -2019,7 +2049,7 @@ public final class MainWindow {
             choice.getStyleClass().add("target-choice");
             Node detail = render.apply(device);
             detail.setMouseTransparent(true);
-            StackPane.setMargin(detail, new Insets(10, 14, 10, 44));
+            StackPane.setMargin(detail, new Insets(10, 14, 10, 52));
             StackPane row = new StackPane(choice, detail);
             row.setAlignment(Pos.CENTER_LEFT);
             row.visibleProperty().bind(choice.visibleProperty());
@@ -2039,7 +2069,7 @@ public final class MainWindow {
                 String query = normalizeSearchQuery(text);
                 boolean any = false;
                 for (int i = 0; i < devices.size(); i++) {
-                    RadioButton choice = (RadioButton) group.getToggles().get(i);
+                    M3RadioButton choice = (M3RadioButton) group.getToggles().get(i);
                     boolean visible = query.isEmpty() || matches.test(devices.get(i), query);
                     if (!visible && choice.isSelected()) {
                         group.selectToggle(null);
@@ -2939,7 +2969,7 @@ public final class MainWindow {
         activeFlashBox.setVisible(flashInProgress);
         WizardStep current = flashInProgress ? WizardStep.REVIEW : step;
         for (WizardStep entry : WizardStep.values()) {
-            Button button = stepButtons.get(entry.ordinal());
+            M3Button button = stepButtons.get(entry.ordinal());
             button.setDisable(busy.get() || entry.ordinal() > current.ordinal());
             button.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("current"), entry == current);
         }
@@ -3389,7 +3419,7 @@ public final class MainWindow {
         var statuses = new LinkedHashMap<>(displayedCatalog.cacheStatuses());
         statuses.put(image.atom(), imageCacheStatus(image));
         displayedCatalog = new CatalogLoadResult(displayedCatalog.images(), Map.copyOf(statuses));
-        catalogList.refresh();
+        refreshRenderedItems(catalogList);
     }
 
     /// Reads cache statuses for a list of images.
@@ -3859,7 +3889,7 @@ public final class MainWindow {
     private boolean showSearchableSelectionDialog(
             String title,
             Node content,
-            Control selectionView,
+            M3ListView<?> selectionView,
             @Nullable ObservableBooleanValue canConfirm) {
         return showConfirmationDialog(
                 title,
@@ -3889,7 +3919,7 @@ public final class MainWindow {
             Node content,
             String confirmKey,
             String styleClass,
-            @Nullable Control doubleClickSelectionView,
+            @Nullable M3ListView<?> doubleClickSelectionView,
             @Nullable ObservableBooleanValue canConfirm) {
         return showMaterialDialog(
                 title,
@@ -3962,7 +3992,7 @@ public final class MainWindow {
             String confirmKey,
             String styleClass,
             boolean showCancel,
-            @Nullable Control doubleClickSelectionView,
+            @Nullable M3ListView<?> doubleClickSelectionView,
             @Nullable ObservableBooleanValue canConfirm) {
         AtomicBoolean accepted = new AtomicBoolean();
         @Nullable M3Button cancelButton = showCancel
@@ -4110,29 +4140,26 @@ public final class MainWindow {
     ///
     /// @param selectionView selection list view.
     /// @param accept action that accepts and closes the dialog.
-    private static void installDoubleClickAccept(Control selectionView, Runnable accept) {
+    static void installDoubleClickAccept(M3ListView<?> selectionView, Runnable accept) {
         selectionView.addEventFilter(MouseEvent.MOUSE_CLICKED, event -> {
             if (event.getButton() == MouseButton.PRIMARY
                     && event.getClickCount() == 2
-                    && selectableCell(event.getTarget()) != null) {
+                    && hitsSelectedRow(selectionView, event.getTarget())) {
                 accept.run();
             }
         });
     }
 
-    /// Finds the selectable list cell that contains a mouse event target.
-    ///
-    /// @param target mouse event target.
-    /// @return containing selection cell, or null when the event did not hit a selectable item.
-    private static @Nullable Cell<?> selectableCell(@Nullable Object target) {
-        Node node = target instanceof Node eventNode ? eventNode : null;
-        while (node != null) {
-            if (node instanceof Cell<?> cell) {
-                return cell.isEmpty() ? null : cell;
+    /// Only a hit inside the selected data row can confirm the dialog.
+    private static boolean hitsSelectedRow(M3ListView<?> list, @Nullable Object target) {
+        @Nullable Node node = target instanceof Node eventNode ? eventNode : null;
+        while (node != null && node != list) {
+            if (node instanceof M3ListCell<?> cell) {
+                return cell.getListView() == list && !cell.isEmpty() && list.isIndexSelected(cell.getIndex());
             }
             node = node.getParent();
         }
-        return null;
+        return false;
     }
 
     /// Creates a localized dialog action.

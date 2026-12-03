@@ -6,12 +6,9 @@ package org.glavo.ruyi.imager.gui;
 import javafx.animation.Animation;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
-import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
-import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
 import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
@@ -21,12 +18,12 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.ScrollBar;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListView;
-import javafx.scene.control.RadioButton;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
@@ -35,10 +32,17 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.Stage;
 import org.glavo.m3fx.controls.M3Button;
+import org.glavo.m3fx.controls.M3CheckBox;
 import org.glavo.m3fx.controls.M3ComboBox;
 import org.glavo.m3fx.controls.M3DialogPane;
+import org.glavo.m3fx.controls.M3ListCell;
+import org.glavo.m3fx.controls.M3ListView;
 import org.glavo.m3fx.controls.M3ProgressBar;
+import org.glavo.m3fx.controls.M3ProgressIndicator;
+import org.glavo.m3fx.controls.M3RadioButton;
+import org.glavo.m3fx.controls.M3TextField;
 import org.glavo.m3fx.controls.M3TextInputVariant;
+import org.glavo.m3fx.controls.M3Tooltip;
 import org.glavo.ruyi.imager.core.AppDirectories;
 import org.glavo.ruyi.imager.core.AppServices;
 import org.glavo.ruyi.imager.core.OperationResult;
@@ -58,6 +62,7 @@ import org.glavo.ruyi.imager.core.image.ImageCatalog;
 import org.glavo.ruyi.imager.core.image.ImageCatalogService;
 import org.glavo.ruyi.imager.core.image.ImageEntry;
 import org.glavo.ruyi.imager.core.image.ImageTarget;
+import org.glavo.ruyi.imager.core.image.LocalImageMatch;
 import org.glavo.ruyi.imager.core.repo.RepositoryService;
 import org.glavo.ruyi.imager.i18n.Messages;
 import org.glavo.ruyi.imager.update.BuildInfo;
@@ -187,7 +192,7 @@ public final class MainWindowJavaFxSmokeTest {
                 assertFalse(download.isVisible());
                 assertFalse(download.isManaged());
                 window.showHomeCatalog(new MainWindow.CatalogLoadResult(List.of(image), Map.of()));
-                assertNull(((ListView<?>) windowField(window, "catalogList")).getSelectionModel().getSelectedItem());
+                assertNull(((M3ListView<?>) windowField(window, "catalogList")).getSelectedItem());
                 for (String property : List.of("localImage", "target")) {
                     var getter = stateClass.getDeclaredMethod(property);
                     getter.setAccessible(true);
@@ -259,7 +264,7 @@ public final class MainWindowJavaFxSmokeTest {
             ImageEntry unassigned = new ImageEntry("test", "board-image", "other", "1.0.0", null,
                     "board-image/other(1.0.0)", "Other image", "PLCT", "", "generic", "dd-v1",
                     Map.of("disk", "other.img"), List.of(), StrategySupport.SUPPORTED);
-            ListView<ImageEntry> list = MainWindow.catalogListView();
+            M3ListView<ImageEntry> list = MainWindow.catalogListView();
             VBox content = (VBox) MainWindow.operatingSystemSelectionContent("Images", list,
                     List.of(shared, alternate, unassigned), shared, _ -> {});
             Scene scene = new Scene(content);
@@ -281,28 +286,28 @@ public final class MainWindowJavaFxSmokeTest {
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("board-b")), boards.getItems());
             var match = list.getItems().getFirst();
             assertSame(shared, match);
-            list.getSelectionModel().select(match);
+            list.selectItem(match);
             search.setText("");
             boards.setValue(new MainWindow.FilterChoice("board-a"));
-            assertSame(shared, list.getSelectionModel().getSelectedItem());
+            assertSame(shared, list.getSelectedItem());
             search.setText("board-b");
             assertTrue(list.getItems().isEmpty());
             search.setText("");
             filter.setValue(new MainWindow.FilterChoice("PLCT"));
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("sd")), variants.getItems());
-            assertNull(list.getSelectionModel().getSelectedItem());
+            assertNull(list.getSelectedItem());
             assertEquals(List.of(alternate), list.getItems());
-            list.getSelectionModel().selectFirst();
-            CheckBox flashable = (CheckBox) content.lookup(".check-box");
+            list.selectFirst();
+            M3CheckBox flashable = (M3CheckBox) content.lookup(".catalog-flashable-filter");
             flashable.setSelected(true);
             assertTrue(list.getItems().isEmpty());
-            assertNull(list.getSelectionModel().getSelectedItem());
+            assertNull(list.getSelectedItem());
             assertEquals("board-a", boards.getValue().value());
             assertEquals("PLCT", filter.getValue().value());
             assertEquals(List.of(new MainWindow.FilterChoice(null)), variants.getItems());
             flashable.setSelected(false);
             filter.setValue(filter.getItems().getFirst());
-            assertNull(list.getSelectionModel().getSelectedItem());
+            assertNull(list.getSelectedItem());
             assertEquals(2, list.getItems().size());
             boards.setValue(boards.getItems().getFirst());
             variants.setValue(new MainWindow.FilterChoice("emmc"));
@@ -502,30 +507,30 @@ public final class MainWindowJavaFxSmokeTest {
                         "dd-v1",
                         Map.of("disk", "ubuntu.raw"));
 
-                ListView<ImageEntry> listView = MainWindow.catalogListView();
+                M3ListView<ImageEntry> listView = MainWindow.catalogListView();
                 Node content = MainWindow.operatingSystemSelectionContent("Choose OS", listView, List.of(revyos, ubuntu), revyos, _ -> {});
                 VBox contentBox = assertInstanceOf(VBox.class, content);
                 HBox headerRow = assertInstanceOf(HBox.class, contentBox.getChildren().get(0));
                 TextField searchField = assertInstanceOf(
-                        TextField.class,
+                        M3TextField.class,
                         headerRow.getChildren().get(headerRow.getChildren().size() - 1));
 
-                assertEquals(revyos, listView.getSelectionModel().getSelectedItem());
+                assertEquals(revyos, listView.getSelectedItem());
 
                 searchField.setText("ubuntu");
                 assertEquals(List.of(ubuntu), listView.getItems());
 
                 // Filtering must not select anything by itself.
-                assertNull(listView.getSelectionModel().getSelectedItem());
+                assertNull(listView.getSelectedItem());
 
                 // Re-filtering must not bring back the image the dialog opened with.
                 searchField.setText("revyos");
-                assertNull(listView.getSelectionModel().getSelectedItem());
+                assertNull(listView.getSelectedItem());
 
                 searchField.clear();
                 assertEquals(List.of(revyos, ubuntu), listView.getItems());
-                listView.getSelectionModel().select(ubuntu);
-                assertSame(ubuntu, listView.getSelectionModel().getSelectedItem());
+                listView.selectItem(ubuntu);
+                assertSame(ubuntu, listView.getSelectedItem());
             } finally {
                 Messages.setLocale(originalLocale);
             }
@@ -565,15 +570,15 @@ public final class MainWindowJavaFxSmokeTest {
     @Test
     public void reportsSelectionConfirmState() throws Exception {
         runOnJavaFxThread(() -> {
-            ListView<String> listView = new ListView<>();
-            listView.setItems(FXCollections.observableArrayList("alpha", "beta"));
+            M3ListView<String> listView = MainWindow.selectionListView();
+            listView.getItems().setAll("alpha", "beta");
             BooleanBinding listConfirm = MainWindow.selectionCanConfirm(listView);
             assertFalse(listConfirm.get());
 
-            listView.getSelectionModel().selectFirst();
+            listView.selectFirst();
             assertTrue(listConfirm.get());
 
-            listView.getSelectionModel().clearSelection();
+            listView.clearSelection();
             assertFalse(listConfirm.get());
             return null;
         });
@@ -616,7 +621,7 @@ public final class MainWindowJavaFxSmokeTest {
     @Test
     public void keepsListSelectionIndependentOfFiltering() throws Exception {
         runOnJavaFxThread(() -> {
-            ListView<String> listView = new ListView<>();
+            M3ListView<String> listView = MainWindow.selectionListView();
             Node content = MainWindow.searchableSelectionContent(
                     "Choose",
                     listView,
@@ -625,22 +630,73 @@ public final class MainWindowJavaFxSmokeTest {
             VBox contentBox = assertInstanceOf(VBox.class, content);
             HBox headerRow = assertInstanceOf(HBox.class, contentBox.getChildren().get(0));
             TextField searchField = assertInstanceOf(
-                    TextField.class,
+                    M3TextField.class,
                     headerRow.getChildren().get(headerRow.getChildren().size() - 1));
 
+            MainWindow.styleScene(new Scene(contentBox, 680, 480));
+            contentBox.applyCss();
+            contentBox.layout();
             // Filtering must not hand the selection to whatever lands on the selected index.
-            listView.getSelectionModel().select("alpha");
+            listView.selectItem("alpha");
             searchField.setText("beta");
-            assertNull(listView.getSelectionModel().getSelectedItem());
+            assertNull(listView.getSelectedItem());
 
             // A selection that stays visible survives filtering.
-            listView.getSelectionModel().select("beta");
+            searchField.setText("gamma");
+            contentBox.layout();
+            M3ListCell<?> row = listView.lookupAll(".m3-list-view-cell").stream()
+                    .filter(node -> node instanceof M3ListCell<?> cell && cell.getIndex() == 0)
+                    .map(node -> (M3ListCell<?>) node).findFirst().orElseThrow();
+            assertEquals("gamma", row.getListItem().getHeadlineText());
+            searchField.setText("no-match");
+            assertTrue(content.lookup(".selection-empty-state").isVisible());
+            assertFalse(content.lookup(".selection-required-hint").isVisible());
+            searchField.setText("beta");
+            listView.selectItem("beta");
             searchField.setText("bet");
-            assertEquals("beta", listView.getSelectionModel().getSelectedItem());
+            assertEquals("beta", listView.getSelectedItem());
 
             // Clearing the filter restores the chosen item instead of selecting another one.
             searchField.setText("");
-            assertEquals("beta", listView.getSelectionModel().getSelectedItem());
+            assertEquals("beta", listView.getSelectedItem());
+            return null;
+        });
+    }
+
+    /// Long candidate details wrap inside the dialog; only a selected data row accepts a double-click.
+    @Test
+    public void wrapsAndConfirmsLocalCandidate() throws Exception {
+        runOnJavaFxThread(() -> {
+            var list = MainWindow.localCandidateListView();
+            var match = new LocalImageMatch(image("candidate", "Long candidate description ".repeat(12),
+                    "generic", "dd-v1", Map.of("disk", "candidate.img")), List.of());
+            list.getItems().add(match);
+            StackPane root = new StackPane(list);
+            MainWindow.styleScene(new Scene(root, 640, 320));
+            root.applyCss();
+            root.layout();
+            var cell = list.lookupAll(".m3-list-view-cell").stream()
+                    .filter(node -> node instanceof M3ListCell<?> row && row.getItem() == match)
+                    .map(node -> (M3ListCell<?>) node).findFirst().orElseThrow();
+            Label headline = (Label) cell.lookup(".m3-list-item-headline");
+            assertTrue(headline.isWrapText());
+            assertTrue(headline.getWidth() > 0 && headline.getWidth() < list.getWidth());
+            assertTrue(headline.getHeight() > headline.prefHeight(2000));
+            assertTrue(headline.getHeight() + 1 >= headline.prefHeight(headline.getWidth()));
+
+            AtomicInteger accepted = new AtomicInteger();
+            MainWindow.installDoubleClickAccept(list, accepted::incrementAndGet);
+            cell.getListItem().fire();
+            assertSame(match, list.getSelectedItem());
+            var doubleClick = new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, MouseButton.PRIMARY, 2,
+                    false, false, false, false, false, false, false, false, false, true, null);
+            list.fireEvent(doubleClick);
+            assertEquals(0, accepted.get());
+            headline.fireEvent(doubleClick);
+            assertEquals(1, accepted.get());
+            cell.updateIndex(-1);
+            cell.fireEvent(doubleClick);
+            assertEquals(1, accepted.get());
             return null;
         });
     }
@@ -702,7 +758,7 @@ public final class MainWindowJavaFxSmokeTest {
             Node browser = MainWindow.operatingSystemSelectionContent("Catalog", list, images, selected, changes::add);
             M3Button reset = (M3Button) browser.lookup("#catalog-reset-filters");
             TextField search = (TextField) browser.lookup(".selection-search");
-            CheckBox flashable = (CheckBox) browser.lookup(".catalog-flashable-filter");
+            M3CheckBox flashable = (M3CheckBox) browser.lookup(".catalog-flashable-filter");
             var menus = List.of("image-board-filter", "image-variant-filter", "image-supplier-filter").stream()
                     .map(id -> catalogFilter(browser, id)).toList();
             assertTrue(reset.isDisabled());
@@ -715,13 +771,13 @@ public final class MainWindowJavaFxSmokeTest {
             assertTrue(search.getText().isEmpty());
             assertFalse(flashable.isSelected());
             menus.forEach(menu -> assertEquals(new MainWindow.FilterChoice(null), menu.getValue()));
-            assertSame(selected, list.getSelectionModel().getSelectedItem());
+            assertSame(selected, list.getSelectedItem());
             assertTrue(changes.isEmpty());
 
             search.setText("no-such-image");
             assertFalse(reset.isDisabled());
             reset.fire();
-            assertNull(list.getSelectionModel().getSelectedItem());
+            assertNull(list.getSelectedItem());
             assertEquals(1, changes.size());
             assertNull(changes.getFirst());
             assertEquals(images, list.getItems());
@@ -737,15 +793,15 @@ public final class MainWindowJavaFxSmokeTest {
             var list = MainWindow.catalogListView();
             var changes = new java.util.ArrayList<@Nullable ImageEntry>();
             Node browser = MainWindow.operatingSystemSelectionContent("Catalog", list, images, null, changes::add);
-            list.getSelectionModel().select(list.getItems().getFirst());
+            list.selectItem(list.getItems().getFirst());
             assertEquals(1, changes.size());
-            var selected = list.getSelectionModel().getSelectedItem();
+            var selected = list.getSelectedItem();
             TextField search = (TextField) browser.lookup(".selection-search");
             search.setText("ubuntu");
-            assertSame(selected, list.getSelectionModel().getSelectedItem());
+            assertSame(selected, list.getSelectedItem());
             assertEquals(1, changes.size());
             search.setText("no-such-board");
-            assertNull(list.getSelectionModel().getSelectedItem());
+            assertNull(list.getSelectedItem());
             assertEquals(2, changes.size());
             assertNull(changes.getLast());
             return null;
@@ -768,7 +824,7 @@ public final class MainWindowJavaFxSmokeTest {
                         "dd-v1",
                         Map.of("disk", "revyos.raw"));
 
-                ListView<ImageEntry> listView = MainWindow.catalogListView();
+                M3ListView<ImageEntry> listView = MainWindow.catalogListView();
                 Node content = MainWindow.operatingSystemSelectionContent(
                         "Choose OS",
                         listView,
@@ -778,7 +834,7 @@ public final class MainWindowJavaFxSmokeTest {
 
                 HBox headerRow = assertInstanceOf(HBox.class, contentBox.getChildren().get(0));
                 TextField searchField = assertInstanceOf(
-                        TextField.class,
+                        M3TextField.class,
                         headerRow.getChildren().get(headerRow.getChildren().size() - 1));
                 Scene scene = new Scene(contentBox, 800, 500);
                 MainWindow.styleScene(scene);
@@ -791,11 +847,17 @@ public final class MainWindowJavaFxSmokeTest {
 
                 searchField.setText("no-such-image");
 
-                assertNull(listView.getSelectionModel().getSelectedItem());
+                assertNull(listView.getSelectedItem());
                 assertFalse(canConfirm.get());
                 contentBox.layout();
                 assertTrue(listView.getItems().isEmpty());
-                assertSame(scene, listView.getPlaceholder().getScene());
+                Node empty = content.lookup(".selection-empty-state");
+                assertTrue(empty.isVisible());
+                assertTrue(empty.isManaged());
+                assertSame(scene, empty.getScene());
+                searchField.clear();
+                assertFalse(empty.isVisible());
+                assertFalse(empty.isManaged());
             } finally {
                 Messages.setLocale(originalLocale);
             }
@@ -835,7 +897,7 @@ public final class MainWindowJavaFxSmokeTest {
     @Test
     public void showsOperatingSystemListScrollbar() throws Exception {
         runOnJavaFxThread(() -> {
-            ListView<ImageEntry> listView = MainWindow.catalogListView();
+            M3ListView<ImageEntry> listView = MainWindow.catalogListView();
             Node content = MainWindow.operatingSystemSelectionContent("Choose OS", listView, manyImages(), null, _ -> {});
             Parent parent = assertInstanceOf(Parent.class, content);
             Scene scene = new Scene(parent, 800, 400);
@@ -851,6 +913,14 @@ public final class MainWindowJavaFxSmokeTest {
             assertNotNull(verticalScrollBar);
             assertTrue(verticalScrollBar.prefWidth(-1.0) > 0.0);
             assertTrue(verticalScrollBar.isVisible());
+            int last = listView.getItems().size() - 1;
+            listView.scrollTo(last, false);
+            listView.layout();
+            var cells = listView.lookupAll(".m3-list-view-cell");
+            assertTrue(cells.size() < listView.getItems().size());
+            assertTrue(cells.stream().anyMatch(node -> node instanceof M3ListCell<?> cell
+                    && cell.getIndex() == last && cell.getItem() == listView.getItems().get(last)));
+            assertNull(listView.getSelectedItem());
             return null;
         });
     }
@@ -1274,8 +1344,8 @@ public final class MainWindowJavaFxSmokeTest {
             MainWindow window = new MainWindow(testServices(directory));
             try {
                 window.showHomeCatalog(new MainWindow.CatalogLoadResult(manyImages(), Map.of()));
-                var images = (ListView<?>) windowField(window, "catalogList");
-                images.getSelectionModel().selectFirst();
+                var images = (M3ListView<?>) windowField(window, "catalogList");
+                images.selectFirst();
                 var devices = MainWindow.class.getDeclaredMethod("showStorageDevices", List.class);
                 Scene scene = new Scene(window.root(), 840, 560);
                 MainWindow.styleScene(scene);
@@ -1293,12 +1363,14 @@ public final class MainWindowJavaFxSmokeTest {
                 assertTrue(review.isDisabled());
                 window.root().applyCss();
                 window.root().layout();
-                var choice = (RadioButton) window.root().lookup(".target-choice");
+                var choice = (M3RadioButton) window.root().lookup(".target-choice");
                 Node surface = (Node) windowField(window, "deviceSurface");
                 assertNull(surface.lookup(".selection-search"));
                 assertTrue(choice.getLayoutBounds().getHeight() < scene.getHeight() / 3);
                 assertFalse(choice.isSelected());
-                choice.fire();
+                choice.fireEvent(keyPressed(KeyCode.SPACE));
+                assertTrue(review.isDisabled());
+                choice.fireEvent(new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.SPACE, false, false, false, false));
                 assertFalse(review.isDisabled());
                 var actionBounds = review.localToScene(review.getLayoutBounds());
                 review.fire();
@@ -1312,8 +1384,10 @@ public final class MainWindowJavaFxSmokeTest {
                 assertEquals(actionBounds.getMaxY(), flashBounds.getMaxY(), 1);
                 assertEquals(actionBounds.getMaxX(), flashBounds.getMaxX(), 1);
                 assertTrue(flash.isDisabled());
-                var checked = (CheckBox) windowField(window, "targetConfirmed");
-                checked.fire();
+                var checked = (M3CheckBox) windowField(window, "targetConfirmed");
+                checked.fireEvent(keyPressed(KeyCode.SPACE));
+                assertTrue(flash.isDisabled());
+                checked.fireEvent(new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.SPACE, false, false, false, false));
                 assertFalse(flash.isDisabled());
                 var steps = (List<?>) windowField(window, "stepButtons");
                 Node reviewPage = (Node) windowField(window, "reviewPage");
@@ -1326,10 +1400,10 @@ public final class MainWindowJavaFxSmokeTest {
                 review.fire();
                 assertFalse(checked.isSelected());
                 assertTrue(flash.isDisabled());
-                ((Button) steps.get(1)).fire();
+                ((M3Button) steps.get(1)).fire();
                 devices.invoke(window, List.of(blockDevice("a", directory.resolve("a.raw")),
                         blockDevice("b", directory.resolve("b.raw"))));
-                ((RadioButton) surface.lookup(".target-choice")).fire();
+                ((M3RadioButton) surface.lookup(".target-choice")).fire();
                 TextField search = (TextField) surface.lookup(".selection-search");
                 search.setText("missing-device");
                 assertTrue(review.isDisabled());
@@ -1338,8 +1412,8 @@ public final class MainWindowJavaFxSmokeTest {
                 M3Button backToImage = (M3Button) review.getParent().lookup(".header-button");
                 assertEquals(Messages.get("gui.wizard.back"), backToImage.getText());
                 backToImage.fire();
-                assertEquals(0, images.getSelectionModel().getSelectedIndex());
-                images.getSelectionModel().select(1);
+                assertEquals(0, images.getSelectedIndex());
+                images.selectIndex(1);
                 assertTrue(review.isDisabled());
                 assertNull(window.root().lookup(".target-choice"));
             } finally {
@@ -1365,7 +1439,7 @@ public final class MainWindowJavaFxSmokeTest {
                 Scene scene = new Scene(window.root(), 840, 560);
                 MainWindow.styleScene(scene);
                 window.showHomeCatalog(new MainWindow.CatalogLoadResult(manyImages(), Map.of()));
-                ((ListView<?>) windowField(window, "catalogList")).getSelectionModel().selectFirst();
+                ((M3ListView<?>) windowField(window, "catalogList")).selectFirst();
                 window.root().applyCss();
                 window.root().layout();
                 M3Button next = (M3Button) windowField(window, "storageButton");
@@ -1376,8 +1450,8 @@ public final class MainWindowJavaFxSmokeTest {
                 next.fire();
                 window.root().applyCss();
                 window.root().layout();
-                var spinner = assertInstanceOf(javafx.scene.control.ProgressIndicator.class,
-                        window.root().lookup(".device-scroll .progress-indicator"));
+                var spinner = assertInstanceOf(M3ProgressIndicator.class,
+                        window.root().lookup(".device-scroll .m3-progress-indicator"));
                 assertTrue(spinner.isIndeterminate());
                 assertFalse(spinner.isDisabled());
                 M3Button review = (M3Button) windowField(window, "reviewButton");
@@ -1391,7 +1465,7 @@ public final class MainWindowJavaFxSmokeTest {
                 window.root().applyCss();
                 window.root().layout();
                 var scroll = (javafx.scene.control.ScrollPane) window.root().lookup(".device-scroll");
-                assertNull(scroll.lookup(".progress-indicator"));
+                assertNull(scroll.lookup(".m3-progress-indicator"));
                 assertEquals(count, scroll.getContent().lookupAll(".target-choice").size());
                 if (count == 32) {
                     assertTrue(scroll.getContent().getLayoutBounds().getHeight() > scroll.getViewportBounds().getHeight());
@@ -1423,7 +1497,7 @@ public final class MainWindowJavaFxSmokeTest {
                 window.showHomeCatalog(new MainWindow.CatalogLoadResult(List.of(entry), Map.of()));
                 Scene scene = new Scene(window.root(), width, 650);
                 MainWindow.styleScene(scene);
-                ((ListView<?>) windowField(window, "catalogList")).getSelectionModel().selectFirst();
+                ((M3ListView<?>) windowField(window, "catalogList")).selectFirst();
                 window.root().applyCss();
                 window.root().layout();
                 SplitPane split = (SplitPane) window.root().lookup(".workflow");
@@ -1491,13 +1565,13 @@ public final class MainWindowJavaFxSmokeTest {
                 var next = (M3Button) windowField(window, "storageButton");
                 assertAbove(catalog, local);
                 assertTrue(next.isDisabled());
-                var list = (ListView<?>) windowField(window, "catalogList");
-                list.getSelectionModel().selectFirst();
+                var list = (M3ListView<?>) windowField(window, "catalogList");
+                list.selectFirst();
                 assertFalse(next.isDisabled());
                 assertTrue(download.isManaged());
                 assertTrue(((Node) windowField(window, "imagePage")).isVisible());
                 assertFalse(((Node) windowField(window, "targetPage")).isVisible());
-                list.getSelectionModel().clearSelection();
+                list.clearSelection();
                 assertFalse(download.isManaged());
 
                 String detail = "Writing https://example.invalid/" + "long-image-directory/".repeat(20) + "root.img";
@@ -1532,7 +1606,7 @@ public final class MainWindowJavaFxSmokeTest {
                 window.root().layout();
                 assertEquals(headerHeight, header.getLayoutBounds().getHeight(), 0.5);
                 assertEquals(180, progress.getWidth(), 0.5);
-                assertEquals(detail, status.getTooltip().getText());
+                assertEquals(detail, ((M3Tooltip) windowField(window, "statusTooltip")).getText());
                 assertEquals(workflowBounds, workflow.localToScene(workflow.getLayoutBounds()));
 
                 Label message = assertInstanceOf(Label.class, window.root().lookup(".phase-progress-message"));
@@ -2546,7 +2620,7 @@ public final class MainWindowJavaFxSmokeTest {
     ///
     /// @param listView list view.
     /// @return vertical scrollbar, or null when no scrollbar exists.
-    private static @Nullable ScrollBar verticalScrollBar(ListView<?> listView) {
+    private static @Nullable ScrollBar verticalScrollBar(M3ListView<?> listView) {
         Set<Node> scrollBars = listView.lookupAll(".scroll-bar");
         for (Node node : scrollBars) {
             if (node instanceof ScrollBar scrollBar && scrollBar.getOrientation() == Orientation.VERTICAL) {
