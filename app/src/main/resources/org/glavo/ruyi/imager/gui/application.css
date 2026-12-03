@@ -8,7 +8,6 @@
     -ruyi-primary: #0a2c7e;
     -ruyi-title: #123d91;
     -ruyi-secondary: #f4eedb;
-    -ruyi-secondary-hover: #f0e7cb;
     -ruyi-primary-subtle: #f0f3f9;
     -ruyi-primary-selected: #e2e8f4;
     -ruyi-primary-border: #bdcbe5;
@@ -96,32 +95,24 @@
     -fx-text-fill: #5a6673;
 }
 
-/* Match the installed theme's size/shape selectors without replacing its interaction skin. */
+/* The skin draws the surface inside a larger hit target. Only style the surface tokens. */
 .root .m3-button.m3-button-round {
     -m3-container-shape: 8px;
-    -fx-background-radius: 8;
-    -fx-border-radius: 8;
-    -fx-background-insets: 0;
-    -fx-border-insets: 0;
+    -m3-button-disabled-container-color: #e3e6eb;
+    -m3-state-disabled-content-opacity: 0.68;
+}
+
+.m3-button:focus-visible {
+    -fx-underline: true;
 }
 
 .root .m3-button.status-action-button {
     -m3-container-shape: 6px;
     -fx-font-size: 12px;
-    -fx-padding: 2 12;
-    -fx-background-radius: 6;
-    -fx-border-radius: 6;
-    -m3-container-color: #e8ecf0;
-    -m3-content-color: #2f3b47;
+    -m3-horizontal-padding: 12px;
+    -m3-color-primary: #e8ecf0;
+    -m3-color-on-primary: #2f3b47;
     -fx-cursor: hand;
-}
-
-.status-action-button:hover {
-    -m3-container-color: #dde3e9;
-}
-
-.status-action-button:disabled {
-    -fx-opacity: 0.6;
 }
 
 .workflow-scroll-pane {
@@ -249,16 +240,10 @@
 
 .step-button {
     -fx-min-width: 138px;
-    -fx-padding: 9 14;
-    -m3-container-color: -ruyi-primary;
-    -m3-content-color: white;
+    -m3-horizontal-padding: 14px;
+    -m3-color-primary: -ruyi-primary;
+    -m3-color-on-primary: white;
     -fx-font-weight: 700;
-    -fx-border-color: -ruyi-primary;
-}
-
-.step-button:hover {
-    -m3-container-color: #0f3fae;
-    -fx-border-color: #0f3fae;
 }
 
 .step-button,
@@ -326,11 +311,10 @@
 
 .cancel-flash-button {
     -fx-min-width: 120px;
-    -fx-padding: 9 14;
-    -m3-container-color: #fff7f7;
-    -m3-content-color: #b42c36;
+    -m3-horizontal-padding: 14px;
+    -m3-color-primary: #fce8e8;
+    -m3-color-on-primary: #a52932;
     -fx-font-weight: 700;
-    -fx-border-color: #e6b9bd;
 }
 
 .phase-progress-box {
@@ -376,27 +360,25 @@
 
 .primary-action-button {
     -fx-min-width: 150px;
-    -fx-padding: 10 18;
-    -m3-container-color: #d33f49;
-    -m3-content-color: white;
+    -m3-horizontal-padding: 18px;
+    -m3-color-primary: #d33f49;
+    -m3-color-on-primary: white;
     -fx-font-weight: 700;
 }
 
 .secondary-action-button {
     -fx-min-width: 150px;
-    -fx-padding: 9 14;
-    -m3-container-color: -ruyi-secondary;
-    -m3-content-color: -ruyi-primary;
+    -m3-horizontal-padding: 14px;
+    -m3-color-primary: -ruyi-secondary;
+    -m3-color-on-primary: -ruyi-primary;
     -fx-font-weight: 700;
-    -fx-border-color: transparent;
 }
 
 .header-button {
-    -fx-padding: 8 12;
-    -m3-container-color: -ruyi-background;
-    -m3-content-color: #394756;
+    -m3-horizontal-padding: 12px;
+    -m3-color-primary: #edf0f4;
+    -m3-color-on-primary: #394756;
     -fx-font-weight: 700;
-    -fx-border-color: #d9dde5;
 }
 
 .settings-language-selector {
@@ -748,16 +730,10 @@
 
 .settings-action-button {
     -fx-min-width: 150px;
-    -fx-padding: 8 14;
-    -m3-container-color: -ruyi-secondary;
-    -m3-content-color: -ruyi-primary;
+    -m3-horizontal-padding: 14px;
+    -m3-color-primary: -ruyi-secondary;
+    -m3-color-on-primary: -ruyi-primary;
     -fx-font-weight: 700;
-    -fx-border-color: transparent;
-}
-
-.secondary-action-button:hover,
-.settings-action-button:hover {
-    -m3-container-color: -ruyi-secondary-hover;
 }
 
 .settings-update-status {
@@ -828,26 +804,25 @@
 
 .dialog-button {
     -fx-min-width: 96px;
-    -fx-padding: 8 14;
+    -m3-horizontal-padding: 14px;
     -fx-font-weight: 700;
 }
 
 .dialog-primary-button {
-    -m3-container-color: -ruyi-primary;
-    -m3-content-color: white;
+    -m3-color-primary: -ruyi-primary;
+    -m3-color-on-primary: white;
 }
 
 .material-confirm-dialog .dialog-primary-button,
 .material-error-dialog .dialog-primary-button {
-    -m3-container-color: #d33f49;
+    -m3-color-primary: #d33f49;
 }
 
 .material-warning-dialog .dialog-primary-button {
-    -m3-container-color: #a86a00;
+    -m3-color-primary: #a86a00;
 }
 
 .dialog-secondary-button {
-    -m3-container-color: white;
-    -m3-content-color: #394756;
-    -fx-border-color: #d9dde5;
+    -m3-color-primary: #edf0f4;
+    -m3-color-on-primary: #394756;
 }

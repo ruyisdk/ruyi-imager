@@ -106,6 +106,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -924,6 +925,17 @@ public final class MainWindowJavaFxSmokeTest {
             assertEquals(primary, secondary.getContentColor());
             assertEquals(Color.web("#d33f49"), destructive.getContainerColor());
             assertEquals(primary, assertInstanceOf(Rectangle.class, progress.lookup(".bar")).getFill());
+
+            for (M3Button button : List.of(action, secondary, destructive)) {
+                button.setDisable(true);
+            }
+            parent.applyCss();
+            for (M3Button button : List.of(action, secondary, destructive)) {
+                assertEquals(Color.web("#e3e6eb"), button.getContainerColor());
+                assertNotEquals(button.getContainerColor(), button.getContentColor());
+                assertTrue(button.getBorder() == null || button.getBorder().getStrokes().stream()
+                        .allMatch(stroke -> Color.TRANSPARENT.equals(stroke.getTopStroke())));
+            }
 
             progress.setProgress(-1);
             selector.pseudoClassStateChanged(PseudoClass.getPseudoClass("focused"), true);
