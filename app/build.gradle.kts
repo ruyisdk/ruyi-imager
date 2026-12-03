@@ -438,7 +438,7 @@ dependencies {
 
     implementation(libs.jackson.databind)
     implementation(libs.picocli)
-    implementation(libs.materialfx)
+    implementation(libs.m3fx)
     runtimeOnly(libs.slf4j.jdk14)
 
     javafxModules.forEach { module ->

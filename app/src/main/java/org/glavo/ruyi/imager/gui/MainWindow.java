@@ -23,8 +23,10 @@ import javafx.collections.FXCollections;
 import javafx.collections.transformation.FilteredList;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Group;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -62,17 +64,13 @@ import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
-import javafx.util.StringConverter;
-import io.github.palexdev.materialfx.controls.MFXButton;
-import io.github.palexdev.materialfx.controls.MFXComboBox;
-import io.github.palexdev.materialfx.controls.MFXProgressBar;
-import io.github.palexdev.materialfx.controls.MFXScrollPane;
-import io.github.palexdev.materialfx.controls.legacy.MFXLegacyListCell;
-import io.github.palexdev.materialfx.controls.legacy.MFXLegacyListView;
-import io.github.palexdev.materialfx.dialogs.MFXGenericDialog;
-import io.github.palexdev.materialfx.dialogs.MFXGenericDialogBuilder;
-import io.github.palexdev.materialfx.dialogs.MFXStageDialog;
-import io.github.palexdev.materialfx.dialogs.MFXStageDialogBuilder;
+import org.glavo.m3fx.controls.M3Button;
+import org.glavo.m3fx.controls.M3ComboBox;
+import org.glavo.m3fx.controls.M3DialogPane;
+import org.glavo.m3fx.controls.M3ProgressBar;
+import org.glavo.m3fx.controls.M3ScrollPane;
+import org.glavo.m3fx.theme.M3Theme;
+import org.glavo.m3fx.theme.M3ThemeManager;
 import org.glavo.ruyi.imager.core.AppServices;
 import org.glavo.ruyi.imager.core.OperationResult;
 import org.glavo.ruyi.imager.core.ProvisionStrategies;
@@ -208,7 +206,7 @@ public final class MainWindow {
     private final Label statusLabel = new Label();
 
     /// Progress bar shown for background work.
-    private final MFXProgressBar progressBar = new MFXProgressBar(0);
+    private final M3ProgressBar progressBar = new M3ProgressBar(0);
 
     /// Progress rows shown for each flash operation stage.
     private final VBox phaseProgressBox = new VBox(8);
@@ -238,9 +236,9 @@ public final class MainWindow {
     /// Step indicators, in navigation order.
     private final List<Button> stepButtons = new ArrayList<>();
     /// Advances from target selection to review without writing.
-    private final Button reviewButton = localizedButton("gui.wizard.next");
+    private final M3Button reviewButton = localizedButton("gui.wizard.next");
     /// Refreshes target enumeration without implicitly restoring a selection.
-    private final Button refreshDevices = localizedButton("gui.wizard.refresh");
+    private final M3Button refreshDevices = localizedButton("gui.wizard.refresh");
     /// Whether the final page is displaying a completed operation.
     private boolean showingResult;
 
@@ -287,10 +285,10 @@ public final class MainWindow {
     private final Label activeTargetValue = new Label();
 
     /// Optional download action for the selected catalog image.
-    private final Button downloadOsButton = localizedButton("gui.button.downloadOs");
+    private final M3Button downloadOsButton = localizedButton("gui.button.downloadOs");
 
     /// Local image selection button.
-    private final Button localImageButton = localizedButton("gui.button.useLocalImage");
+    private final M3Button localImageButton = localizedButton("gui.button.useLocalImage");
 
     /// Whether the local-image button cancels an active identification or preparation task.
     private boolean localImageInProgress;
@@ -299,25 +297,25 @@ public final class MainWindow {
     private boolean localImageCancellationRequested;
 
     /// Advances from image selection without touching a device.
-    private final Button storageButton = localizedButton("gui.wizard.next");
+    private final M3Button storageButton = localizedButton("gui.wizard.next");
 
     /// Settings button.
-    private final Button settingsButton = localizedButton("gui.button.settings");
+    private final M3Button settingsButton = localizedButton("gui.button.settings");
 
     /// Whether an automatic metadata update was already attempted in this process.
     private final AtomicBoolean automaticMetadataUpdateAttempted = new AtomicBoolean();
 
     /// Flash action button.
-    private final Button flashButton = localizedButton("gui.wizard.start");
+    private final M3Button flashButton = localizedButton("gui.wizard.start");
 
     /// Each visit to the review page requires a new acknowledgement of the destination.
     private final CheckBox targetConfirmed = new CheckBox();
 
     /// Cancel action shown while a flash operation is active.
-    private final Button cancelFlashButton = localizedButton("gui.button.cancelFlash");
+    private final M3Button cancelFlashButton = localizedButton("gui.button.cancelFlash");
 
     /// Action shown while an image download is active; pauses the download or resumes a paused one.
-    private final Button pauseDownloadButton = new MFXButton();
+    private final M3Button pauseDownloadButton = new M3Button();
 
     /// Whether a catalog image download is active.
     private boolean downloadInProgress;
@@ -363,7 +361,7 @@ public final class MainWindow {
     private @Nullable BooleanSupplier closeConfirmationOverride;
 
     /// Open interruption confirmation dialog, or null when none is shown.
-    private @Nullable MFXStageDialog interruptConfirmationDialog;
+    private @Nullable Stage interruptConfirmationDialog;
 
     /// Content of the open interruption confirmation, or null when none is shown.
     private @Nullable Node interruptConfirmationContent;
@@ -562,8 +560,8 @@ public final class MainWindow {
     /// Creates the scrollable workflow surface.
     ///
     /// @return workflow scroll pane.
-    private MFXScrollPane createWorkflowScrollPane() {
-        MFXScrollPane scrollPane = new MFXScrollPane(createWorkflow());
+    private M3ScrollPane createWorkflowScrollPane() {
+        M3ScrollPane scrollPane = new M3ScrollPane(createWorkflow());
         scrollPane.setFitToWidth(true);
         scrollPane.setFitToHeight(true);
         scrollPane.getStyleClass().add("workflow-scroll-pane");
@@ -775,8 +773,8 @@ public final class MainWindow {
     }
 
     /// Returns to the preceding page without changing the selected image or device.
-    private Button backButton(WizardStep previous) {
-        Button back = localizedButton("gui.wizard.back");
+    private M3Button backButton(WizardStep previous) {
+        M3Button back = localizedButton("gui.wizard.back");
         back.getStyleClass().add("header-button");
         back.disableProperty().bind(busy);
         back.setOnAction(_ -> goToStep(previous));
@@ -949,18 +947,18 @@ public final class MainWindow {
     ///
     /// @param key message key.
     /// @return localized button.
-    private static MFXButton localizedButton(String key) {
-        MFXButton button = new MFXButton();
+    private static M3Button localizedButton(String key) {
+        M3Button button = new M3Button();
         button.textProperty().bind(Messages.binding(key));
         return button;
     }
 
-    /// Creates a MaterialFX-styled selection list.
+    /// Creates a selection list.
     ///
     /// @param <T> item type.
     /// @return selection list view.
-    private static <T> MFXLegacyListView<T> selectionListView() {
-        MFXLegacyListView<T> listView = new MFXLegacyListView<>();
+    private static <T> ListView<T> selectionListView() {
+        ListView<T> listView = new ListView<>();
         listView.getStyleClass().add("selection-list-view");
         listView.setEffect(null);
         listView.setMinSize(SELECTION_LIST_WIDTH, SELECTION_LIST_HEIGHT);
@@ -1017,15 +1015,14 @@ public final class MainWindow {
         searchField.textProperty().addListener((_, _, _) -> refresh.run());
 
         BooleanBinding listEmpty = Bindings.isEmpty(filteredItems);
-        StackPane listArea = selectionEmptyState(listView, listEmpty);
+        listView.setPlaceholder(selectionEmptyState());
         Label selectHint = selectionRequiredHint(selectionCanConfirm(listView).not(), listEmpty);
-        VBox content = new VBox(10, selectionHeaderRow(header, searchField), listArea, selectHint);
+        VBox content = new VBox(10, selectionHeaderRow(header, searchField), listView, selectHint);
         content.setMinWidth(SELECTION_LIST_WIDTH);
         content.setPrefWidth(SELECTION_LIST_WIDTH);
         content.setMaxWidth(SELECTION_LIST_WIDTH);
         content.setPadding(new Insets(0.0, 0.0, SELECTION_CONTENT_BOTTOM_INSET, 0.0));
         content.getStyleClass().add("selection-content");
-        VBox.setVgrow(listArea, Priority.NEVER);
         return content;
     }
 
@@ -1053,14 +1050,8 @@ public final class MainWindow {
         return hint;
     }
 
-    /// Wraps a selection control with a hint shown while it has no items.
-    ///
-    /// The overlay also works with MaterialFX legacy lists, which ignore their placeholder.
-    ///
-    /// @param selectionView selection list view.
-    /// @param empty whether the view currently has no items.
-    /// @return container holding the selection view and the empty-state hint.
-    private static StackPane selectionEmptyState(ListView<?> selectionView, ObservableBooleanValue empty) {
+    /// Creates the placeholder shown when a selection list has no matches.
+    private static VBox selectionEmptyState() {
         Label title = new Label();
         title.textProperty().bind(Messages.binding("gui.search.noMatch"));
         title.getStyleClass().add("selection-empty-title");
@@ -1071,14 +1062,7 @@ public final class MainWindow {
 
         VBox message = new VBox(6.0, title, hint);
         message.setAlignment(Pos.CENTER);
-        message.setMouseTransparent(true);
-        message.visibleProperty().bind(empty);
-
-        StackPane area = new StackPane(selectionView, message);
-        area.setMinSize(selectionView.getMinWidth(), selectionView.getMinHeight());
-        area.setPrefSize(selectionView.getPrefWidth(), selectionView.getPrefHeight());
-        area.setMaxSize(selectionView.getMaxWidth(), selectionView.getMaxHeight());
-        return area;
+        return message;
     }
 
     /// Creates the search field used by selection dialogs.
@@ -1119,36 +1103,17 @@ public final class MainWindow {
     }
 
     /// Builds a single-selection catalog filter with an unrestricted first option.
-    private static MFXComboBox<FilterChoice> catalogFilter(String id, String labelKey, String allKey,
+    private static M3ComboBox<FilterChoice> catalogFilter(String id, String labelKey, String allKey,
             Function<String, String> displayName) {
-        MFXComboBox<FilterChoice> filter = new MFXComboBox<>();
-        filter.setAllowEdit(false);
-        filter.getSelectionModel().setAllowsMultipleSelection(false);
+        M3ComboBox<FilterChoice> filter = new M3ComboBox<>();
         filter.setId(id);
         filter.setAccessibleText(Messages.get(labelKey));
         filter.setPrefWidth(155);
         filter.setMaxWidth(155);
         filter.getItems().add(new FilterChoice(null));
-        filter.setConverter(new StringConverter<>() {
-            /// Displays the filter label without changing its metadata value.
-            @Override
-            public String toString(@Nullable FilterChoice choice) {
-                return choice == null || choice.value() == null ? Messages.get(allKey) : displayName.apply(choice.value());
-            }
-
-            /// Returns the unchanged value for this non-editable selector.
-            @Override
-            public FilterChoice fromString(String value) {
-                for (FilterChoice choice : filter.getItems()) {
-                    if (toString(choice).equals(value)) {
-                        return choice;
-                    }
-                }
-                return filter.getItems().getFirst();
-            }
-        });
-        filter.selectFirst();
-        filter.setText(Messages.get(allKey));
+        filter.setConverter(choice -> choice == null || choice.value() == null
+                ? Messages.get(allKey) : displayName.apply(choice.value()));
+        filter.setValue(filter.getItems().getFirst());
         return filter;
     }
 
@@ -1160,13 +1125,13 @@ public final class MainWindow {
     }
 
     /// Returns the active metadata filter, or null for an unrestricted selection.
-    private static @Nullable String filterValue(MFXComboBox<FilterChoice> filter) {
-        @Nullable FilterChoice selected = filter.getSelectedItem();
+    private static @Nullable String filterValue(M3ComboBox<FilterChoice> filter) {
+        @Nullable FilterChoice selected = filter.getValue();
         return selected == null ? null : selected.value();
     }
 
     /// Keeps the active constraint visible even when a search temporarily yields no matches.
-    private static void updateFilterOptions(MFXComboBox<FilterChoice> filter, Set<String> values, @Nullable String active) {
+    private static void updateFilterOptions(M3ComboBox<FilterChoice> filter, Set<String> values, @Nullable String active) {
         if (active != null) {
             values.add(active);
         }
@@ -1175,7 +1140,7 @@ public final class MainWindow {
         values.forEach(value -> choices.add(new FilterChoice(value)));
         if (!filter.getItems().equals(choices)) {
             filter.getItems().setAll(choices);
-            filter.selectItem(new FilterChoice(active));
+            filter.setValue(new FilterChoice(active));
         }
     }
 
@@ -1207,7 +1172,7 @@ public final class MainWindow {
         filters.setAlignment(Pos.CENTER_LEFT);
         filters.setMinWidth(0);
         HBox.setHgrow(filters, Priority.ALWAYS);
-        Button reset = localizedButton("gui.catalog.resetFilters");
+        M3Button reset = localizedButton("gui.catalog.resetFilters");
         reset.setId("catalog-reset-filters");
         reset.getStyleClass().add("header-button");
         reset.setMinWidth(Region.USE_PREF_SIZE);
@@ -1282,18 +1247,18 @@ public final class MainWindow {
 
         InvalidationListener changed = _ -> refreshList.accept(listView.getSelectionModel().getSelectedItem());
         searchField.textProperty().addListener(changed);
-        boardFilter.getSelectionModel().selection().addListener(changed);
-        supplierFilter.getSelectionModel().selection().addListener(changed);
-        variantFilter.getSelectionModel().selection().addListener(changed);
+        boardFilter.valueProperty().addListener(changed);
+        supplierFilter.valueProperty().addListener(changed);
+        variantFilter.valueProperty().addListener(changed);
         flashableOnly.selectedProperty().addListener(changed);
         reset.setOnAction(_ -> {
             @Nullable ImageEntry selected = listView.getSelectionModel().getSelectedItem();
             rebuilding.set(true);
             try {
                 searchField.clear();
-                boardFilter.selectFirst();
-                variantFilter.selectFirst();
-                supplierFilter.selectFirst();
+                boardFilter.setValue(boardFilter.getItems().getFirst());
+                variantFilter.setValue(variantFilter.getItems().getFirst());
+                supplierFilter.setValue(supplierFilter.getItems().getFirst());
                 flashableOnly.setSelected(false);
             } finally {
                 rebuilding.set(false);
@@ -1307,12 +1272,12 @@ public final class MainWindow {
             }
         });
 
-        StackPane listArea = selectionEmptyState(listView, Bindings.isEmpty(listView.getItems()));
+        listView.setPlaceholder(selectionEmptyState());
         HBox heading = selectionHeaderRow(header, searchField);
         heading.setMinWidth(0);
         heading.setMaxWidth(Double.MAX_VALUE);
-        VBox content = new VBox(8, heading, filterRow, listArea);
-        VBox.setVgrow(listArea, Priority.ALWAYS);
+        VBox content = new VBox(8, heading, filterRow, listView);
+        VBox.setVgrow(listView, Priority.ALWAYS);
         return content;
     }
 
@@ -1697,7 +1662,7 @@ public final class MainWindow {
         label.setMaxWidth(520);
         VBox notice = new VBox(10, label);
         notice.setAlignment(Pos.CENTER);
-        Button retry = localizedButton("gui.catalog.retry");
+        M3Button retry = localizedButton("gui.catalog.retry");
         retry.getStyleClass().add("header-button");
         retry.setOnAction(_ -> loadHomeCatalog(CatalogRefresh.FORCE));
         notice.getChildren().add(retry);
@@ -1822,7 +1787,7 @@ public final class MainWindow {
         Node candidates = searchableSelectionContent(Messages.get("gui.local.chooseCandidate"), list, matches,
                 (match, query) -> (match.image().displayName() + " " + match.image().atom())
                         .toLowerCase(Locale.ROOT).contains(query));
-        list.setCellFactory(_ -> new MFXLegacyListCell<>() {
+        list.setCellFactory(_ -> new ListCell<>() {
             /// Shows the exact image, targets, strategy, and component count before confirmation.
             @Override
             protected void updateItem(@Nullable LocalImageMatch match, boolean empty) {
@@ -1904,7 +1869,7 @@ public final class MainWindow {
         actions.setMinHeight(96);
         actions.setPrefHeight(96);
         actions.setMaxHeight(96);
-        MFXScrollPane files = new MFXScrollPane(messageContent(Messages.get("gui.local.missing",
+        M3ScrollPane files = new M3ScrollPane(messageContent(Messages.get("gui.local.missing",
                 missing.stream().map(RuyiDistfile::name).collect(java.util.stream.Collectors.joining("\n")))));
         files.setFitToWidth(true);
         files.setPrefViewportWidth(SELECTION_LIST_WIDTH);
@@ -2104,7 +2069,7 @@ public final class MainWindow {
     /// @param devices target devices.
     /// @param image selected image.
     private void showPartitionStorage(List<BlockDevice> devices, ImageEntry image) {
-        LinkedHashMap<String, MFXComboBox<BlockDevice>> selectors = new LinkedHashMap<>();
+        LinkedHashMap<String, M3ComboBox<BlockDevice>> selectors = new LinkedHashMap<>();
         GridPane grid = new GridPane();
         grid.getStyleClass().add("partition-target-grid");
         grid.setHgap(14);
@@ -2116,39 +2081,11 @@ public final class MainWindow {
             Label partitionLabel = new Label(partition);
             partitionLabel.getStyleClass().add("partition-target-name");
 
-            MFXComboBox<BlockDevice> selector = new MFXComboBox<>(FXCollections.observableArrayList(devices));
-            selector.setAllowEdit(false);
-            selector.setRowsCount(Math.min(8, devices.size()));
+            M3ComboBox<BlockDevice> selector = new M3ComboBox<>();
+            selector.getItems().setAll(devices);
             selector.setPrefWidth(460);
             selector.getStyleClass().add("partition-target-selector");
-            selector.setConverter(new StringConverter<>() {
-                /// Converts a block device to selection text.
-                ///
-                /// @param target target device.
-                /// @return display text.
-                @Override
-                public String toString(@Nullable BlockDevice target) {
-                    return target == null ? "" : targetLabel(target);
-                }
-
-                /// Converts selection text back to a block device.
-                ///
-                /// @param text display text.
-                /// @return matching device, or null when no device matches.
-                @Override
-                public @Nullable BlockDevice fromString(@Nullable String text) {
-                    if (text == null) {
-                        return null;
-                    }
-                    for (BlockDevice device : devices) {
-                        if (targetLabel(device).equals(text)) {
-                            return device;
-                        }
-                    }
-                    return null;
-                }
-            });
-
+            selector.setConverter(device -> device == null ? "" : targetLabel(device));
 
             selectors.put(partition, selector);
             grid.add(partitionLabel, 0, row);
@@ -2188,11 +2125,11 @@ public final class MainWindow {
     /// @param selectors partition selectors.
     /// @return binding that is true while every partition has a target.
     static BooleanBinding partitionSelectorsReady(
-            @Unmodifiable Map<String, MFXComboBox<BlockDevice>> selectors) {
+            @Unmodifiable Map<String, M3ComboBox<BlockDevice>> selectors) {
         return Bindings.createBooleanBinding(
                 () -> selectors.values().stream().allMatch(selector -> selector.getValue() != null),
                 selectors.values().stream()
-                        .map(MFXComboBox::valueProperty)
+                        .map(M3ComboBox::valueProperty)
                         .toArray(Observable[]::new));
     }
 
@@ -2201,10 +2138,10 @@ public final class MainWindow {
     /// @param selectors partition selectors.
     /// @return selected partition flash target, or null when selection is invalid.
     @Nullable FlashTarget partitionTargetSelection(
-            @Unmodifiable Map<String, MFXComboBox<BlockDevice>> selectors) {
+            @Unmodifiable Map<String, M3ComboBox<BlockDevice>> selectors) {
         LinkedHashMap<String, BlockDevice> targets = new LinkedHashMap<>();
         Set<Path> targetPaths = new HashSet<>();
-        for (Map.Entry<String, MFXComboBox<BlockDevice>> entry : selectors.entrySet()) {
+        for (Map.Entry<String, M3ComboBox<BlockDevice>> entry : selectors.entrySet()) {
             String partition = entry.getKey();
             @Nullable BlockDevice target = entry.getValue().getValue();
             if (target == null || !targetWritable(target) || !targetPaths.add(target.path().toAbsolutePath().normalize())) {
@@ -2284,7 +2221,7 @@ public final class MainWindow {
         title.getStyleClass().add("step-title");
         Label message = new Label(detail);
         message.setWrapText(true);
-        Button again = localizedButton("gui.wizard.newWrite");
+        M3Button again = localizedButton("gui.wizard.newWrite");
         again.getStyleClass().add("header-button");
         again.setOnAction(_ -> goToStep(WizardStep.IMAGE));
         reviewPage.getChildren().setAll(title, wizardPageScroll(new VBox(message)), wizardActions(again));
@@ -2634,36 +2571,11 @@ public final class MainWindow {
             String interruptKey,
             String styleClass) {
         AtomicBoolean interrupted = new AtomicBoolean();
-        MFXButton keepButton = dialogActionButton(keepKey, "dialog-primary-button");
-        MFXButton interruptButton = dialogActionButton(interruptKey, "dialog-secondary-button");
-        MFXGenericDialogBuilder dialogBuilder = MFXGenericDialogBuilder.build()
-                .setHeaderText(header)
-                .setContent(content)
-                .setShowClose(false)
-                .setShowMinimize(false)
-                .setShowAlwaysOnTop(false)
-                .addStyleClasses("material-dialog", styleClass)
-                .addActions(interruptButton, keepButton);
-        @Nullable String stylesheet = applicationStylesheet();
-        if (stylesheet != null) {
-            dialogBuilder.addStylesheets(stylesheet);
-        }
-        MFXGenericDialog dialogContent = dialogBuilder.get();
-        MFXStageDialogBuilder builder = MFXStageDialogBuilder.build()
-                .setContent(dialogContent)
-                .setOwnerNode(root)
-                .setCenterInOwnerNode(true)
-                .setScrimOwner(true)
-                .setScrimStrength(0.35)
-                .setDraggable(true)
-                .setOverlayClose(false)
-                .initModality(Modality.WINDOW_MODAL)
-                .setTitle(title);
-        @Nullable Window owner = ownerWindow();
-        if (owner != null) {
-            builder.initOwner(owner);
-        }
-        MFXStageDialog dialog = builder.get();
+        M3Button keepButton = dialogActionButton(keepKey, "dialog-primary-button");
+        M3Button interruptButton = dialogActionButton(interruptKey, "dialog-secondary-button");
+        M3DialogPane dialogContent = windowDialogPane();
+        dialogContent.getActions().addAll(interruptButton, keepButton);
+        Stage dialog = dialogStage(title, header, content, styleClass, dialogContent);
         keepButton.setOnAction(_ -> dialog.close());
         interruptButton.setOnAction(_ -> {
             interrupted.set(true);
@@ -2680,7 +2592,6 @@ public final class MainWindow {
             interruptConfirmationDialog = null;
             interruptConfirmationContent = null;
         }
-        dialog.dispose();
         return interrupted.get();
     }
 
@@ -2693,7 +2604,7 @@ public final class MainWindow {
 
     /// Dismisses an interruption confirmation whose operation has already stopped.
     private void dismissInterruptConfirmation() {
-        @Nullable MFXStageDialog dialog = interruptConfirmationDialog;
+        @Nullable Stage dialog = interruptConfirmationDialog;
         if (dialog == null) {
             return;
         }
@@ -2962,7 +2873,7 @@ public final class MainWindow {
         header.setAlignment(Pos.CENTER_LEFT);
         header.setMaxWidth(Double.MAX_VALUE);
 
-        MFXProgressBar rowProgressBar = new MFXProgressBar(ProgressBar.INDETERMINATE_PROGRESS);
+        M3ProgressBar rowProgressBar = new M3ProgressBar(ProgressBar.INDETERMINATE_PROGRESS);
         rowProgressBar.getStyleClass().add("phase-progress-bar");
         rowProgressBar.setMaxWidth(Double.MAX_VALUE);
 
@@ -3892,7 +3803,7 @@ public final class MainWindow {
                 "material-error-dialog");
     }
 
-    /// Shows a MaterialFX message dialog on the JavaFX application thread.
+    /// Shows a message dialog on the JavaFX application thread.
     ///
     /// @param title dialog title.
     /// @param message dialog message.
@@ -3915,7 +3826,7 @@ public final class MainWindow {
         }
     }
 
-    /// Shows a MaterialFX selection dialog.
+    /// Shows a selection dialog.
     ///
     /// @param title dialog title.
     /// @param header dialog header.
@@ -3938,7 +3849,7 @@ public final class MainWindow {
                 canConfirm);
     }
 
-    /// Shows a MaterialFX selection dialog whose header is rendered inside the content area.
+    /// Shows a selection dialog whose header is rendered inside the content area.
     ///
     /// @param title dialog title.
     /// @param content dialog content.
@@ -3960,7 +3871,7 @@ public final class MainWindow {
                 canConfirm);
     }
 
-    /// Shows a MaterialFX confirmation dialog with custom content.
+    /// Shows a confirmation dialog with custom content.
     ///
     /// @param title dialog title.
     /// @param header dialog header.
@@ -4005,44 +3916,19 @@ public final class MainWindow {
                 release.version(),
                 updateChecker.current().version(),
                 Messages.get("gui.settings.updateChannel." + release.channel().token())));
-        MFXButton skipButton = dialogActionButton("gui.dialog.updateAvailable.skip", "dialog-secondary-button");
-        MFXButton laterButton = dialogActionButton("gui.dialog.updateAvailable.later", "dialog-secondary-button");
-        @Nullable MFXButton installButton = installerAvailable
+        M3Button skipButton = dialogActionButton("gui.dialog.updateAvailable.skip", "dialog-secondary-button");
+        M3Button laterButton = dialogActionButton("gui.dialog.updateAvailable.later", "dialog-secondary-button");
+        @Nullable M3Button installButton = installerAvailable
                 ? dialogActionButton("gui.dialog.updateAvailable.install", "dialog-primary-button")
                 : null;
-        MFXGenericDialogBuilder dialogBuilder = MFXGenericDialogBuilder.build()
-                .setHeaderText(Messages.get("gui.dialog.updateAvailable"))
-                .setContent(message)
-                .setShowClose(false)
-                .setShowMinimize(false)
-                .setShowAlwaysOnTop(false)
-                .addStyleClasses("material-dialog", "material-update-dialog");
-        @Nullable String stylesheet = applicationStylesheet();
-        if (stylesheet != null) {
-            dialogBuilder.addStylesheets(stylesheet);
+        M3DialogPane pane = windowDialogPane();
+        pane.getActions().addAll(skipButton, laterButton);
+        if (installButton != null) {
+            pane.getActions().add(installButton);
         }
-        if (installButton == null) {
-            dialogBuilder.addActions(skipButton, laterButton);
-        } else {
-            dialogBuilder.addActions(skipButton, laterButton, installButton);
-        }
-
-        MFXStageDialogBuilder stageBuilder = MFXStageDialogBuilder.build()
-                .setContent(dialogBuilder.get())
-                .setOwnerNode(root)
-                .setCenterInOwnerNode(true)
-                .setScrimOwner(true)
-                .setScrimStrength(0.35)
-                .setDraggable(true)
-                .setOverlayClose(false)
-                .initModality(Modality.WINDOW_MODAL)
-                .setTitle(Messages.get("gui.dialog.updateAvailable"));
-        @Nullable Window owner = ownerWindow();
-        if (owner != null) {
-            stageBuilder.initOwner(owner);
-        }
-
-        MFXStageDialog dialog = stageBuilder.get();
+        String title = Messages.get("gui.dialog.updateAvailable");
+        Stage dialog = dialogStage(title, title, message, "material-update-dialog", pane);
+        installDialogKeyHandling(pane, dialog::close, laterButton::fire);
         skipButton.setOnAction(_ -> {
             decision.set(UpdateDecision.SKIP);
             dialog.close();
@@ -4055,7 +3941,6 @@ public final class MainWindow {
             });
         }
         dialog.showAndWait();
-        dialog.dispose();
         return decision.get();
     }
 
@@ -4080,43 +3965,16 @@ public final class MainWindow {
             @Nullable Control doubleClickSelectionView,
             @Nullable ObservableBooleanValue canConfirm) {
         AtomicBoolean accepted = new AtomicBoolean();
-        @Nullable MFXButton cancelButton = showCancel
+        @Nullable M3Button cancelButton = showCancel
                 ? dialogActionButton("gui.dialog.cancel", "dialog-secondary-button")
                 : null;
-        MFXButton confirmButton = dialogActionButton(confirmKey, "dialog-primary-button");
-        MFXGenericDialogBuilder dialogBuilder = MFXGenericDialogBuilder.build()
-                .setHeaderText(header)
-                .setContent(content)
-                .setShowClose(false)
-                .setShowMinimize(false)
-                .setShowAlwaysOnTop(false)
-                .addStyleClasses("material-dialog", styleClass);
-        @Nullable String stylesheet = applicationStylesheet();
-        if (stylesheet != null) {
-            dialogBuilder.addStylesheets(stylesheet);
+        M3Button confirmButton = dialogActionButton(confirmKey, "dialog-primary-button");
+        M3DialogPane dialogContent = windowDialogPane();
+        if (cancelButton != null) {
+            dialogContent.getActions().add(cancelButton);
         }
-        if (cancelButton == null) {
-            dialogBuilder.addActions(confirmButton);
-        } else {
-            dialogBuilder.addActions(cancelButton, confirmButton);
-        }
-        MFXGenericDialog dialogContent = dialogBuilder.get();
-        MFXStageDialogBuilder builder = MFXStageDialogBuilder.build()
-                .setContent(dialogContent)
-                .setOwnerNode(root)
-                .setCenterInOwnerNode(true)
-                .setScrimOwner(true)
-                .setScrimStrength(0.35)
-                .setDraggable(true)
-                .setOverlayClose(false)
-                .initModality(Modality.WINDOW_MODAL)
-                .setTitle(title);
-        @Nullable Window owner = ownerWindow();
-        if (owner != null) {
-            builder.initOwner(owner);
-        }
-
-        MFXStageDialog dialog = builder.get();
+        dialogContent.getActions().add(confirmButton);
+        Stage dialog = dialogStage(title, header, content, styleClass, dialogContent);
         if (cancelButton != null) {
             cancelButton.setOnAction(_ -> dialog.close());
         }
@@ -4143,8 +4001,53 @@ public final class MainWindow {
         });
         dialog.setOnShown(_ -> requestInitialDialogFocus(content, confirmButton));
         dialog.showAndWait();
-        dialog.dispose();
         return accepted.get();
+    }
+
+    /// Measures wrapped content at the dialog's preferred width before choosing its height.
+    static M3DialogPane windowDialogPane() {
+        return new M3DialogPane() {
+            /// Dialog messages wrap within the available width.
+            @Override
+            public Orientation getContentBias() {
+                return Orientation.HORIZONTAL;
+            }
+        };
+    }
+
+    /// Hosts Material dialog content in an owned, blocking JavaFX window.
+    private Stage dialogStage(String title, String header, Node content, String styleClass, M3DialogPane pane) {
+        pane.setHeadline(header);
+        pane.setContent(content);
+        pane.getStyleClass().addAll("material-dialog", styleClass);
+        Stage dialog = new Stage(javafx.stage.StageStyle.UTILITY);
+        dialog.initOwner(ownerWindow());
+        dialog.initModality(Modality.WINDOW_MODAL);
+        dialog.setTitle(title);
+        dialog.setResizable(false);
+        // Let the pane keep its preferred size when an asynchronous status message changes.
+        Scene scene = new Scene(new Group(pane));
+        styleScene(scene);
+        dialog.setScene(scene);
+        pane.layoutBoundsProperty().addListener((_, _, _) -> {
+            if (dialog.isShowing()) {
+                Platform.runLater(() -> {
+                    if (dialog.isShowing()) {
+                        dialog.sizeToScene();
+                    }
+                });
+            }
+        });
+        return dialog;
+    }
+
+    /// Applies the shared Material theme and application styles to a window.
+    public static void styleScene(Scene scene) {
+        M3ThemeManager.install(scene, M3Theme.fromSeed(javafx.scene.paint.Color.web("#123c95")));
+        @Nullable String stylesheet = applicationStylesheet();
+        if (stylesheet != null) {
+            scene.getStylesheets().add(stylesheet);
+        }
     }
 
     /// Installs the Escape and Enter shortcuts of a dialog.
@@ -4232,19 +4135,19 @@ public final class MainWindow {
         return null;
     }
 
-    /// Creates a MaterialFX dialog button.
+    /// Creates a localized dialog action.
     ///
     /// @param key message key.
     /// @param styleClass button style class.
     /// @return dialog action button.
-    private static MFXButton dialogActionButton(String key, String styleClass) {
-        MFXButton button = localizedButton(key);
+    private static M3Button dialogActionButton(String key, String styleClass) {
+        M3Button button = localizedButton(key);
         button.getStyleClass().add("dialog-button");
         button.getStyleClass().add(styleClass);
         return button;
     }
 
-    /// Creates wrapped message content for MaterialFX dialogs.
+    /// Creates wrapped dialog message content.
     ///
     /// @param message message text.
     /// @return message content label.
@@ -4327,6 +4230,6 @@ public final class MainWindow {
     private record PhaseProgressRow(
             Label message,
             Label percent,
-            MFXProgressBar progressBar) {
+            M3ProgressBar progressBar) {
     }
 }

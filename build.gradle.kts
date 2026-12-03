@@ -61,6 +61,10 @@ allprojects {
 
     repositories {
         mavenCentral()
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeModule("com.github.Glavo", "m3fx") }
+        }
     }
 }
 

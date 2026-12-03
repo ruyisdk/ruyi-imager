@@ -10,9 +10,6 @@ import javafx.scene.image.Image;
 import javafx.scene.text.Font;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
-import io.github.palexdev.materialfx.theming.JavaFXThemes;
-import io.github.palexdev.materialfx.theming.MaterialFXStylesheets;
-import io.github.palexdev.materialfx.theming.UserAgentBuilder;
 import org.glavo.ruyi.imager.core.AppDirectories;
 import org.glavo.ruyi.imager.core.AppServices;
 import org.glavo.ruyi.imager.gui.MainWindow;
@@ -70,7 +67,6 @@ public final class RuyiImager extends Application {
     @Override
     public void start(Stage primaryStage) {
         loadDefaultFont();
-        installMaterialTheme();
         LOGGER.info("Showing main window.");
 
         AppServices currentServices = services;
@@ -81,10 +77,7 @@ public final class RuyiImager extends Application {
         MainWindow window = new MainWindow(currentServices);
         mainWindow = window;
         Scene scene = new Scene(window.root(), 1180, 700);
-        URL stylesheet = RuyiImager.class.getResource("/org/glavo/ruyi/imager/gui/application.css");
-        if (stylesheet != null) {
-            scene.getStylesheets().add(stylesheet.toExternalForm());
-        }
+        MainWindow.styleScene(scene);
 
         installWindowIcons(primaryStage);
         primaryStage.titleProperty().bind(Messages.binding("app.title"));
@@ -129,17 +122,6 @@ public final class RuyiImager extends Application {
             RuyiLogging.shutdown();
             ownsLogging = false;
         }
-    }
-
-    /// Installs the MaterialFX theme before the scene graph is rendered.
-    private static void installMaterialTheme() {
-        UserAgentBuilder.builder()
-                .themes(JavaFXThemes.MODENA)
-                .themes(MaterialFXStylesheets.forAssemble(true))
-                .setDeploy(true)
-                .setResolveAssets(true)
-                .build()
-                .setGlobal();
     }
 
     /// Loads the bundled default GUI font.

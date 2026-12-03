@@ -3,27 +3,14 @@
 
 package org.glavo.ruyi.imager.gui;
 
-import io.github.palexdev.materialfx.controls.MFXButton;
-import io.github.palexdev.materialfx.controls.MFXComboBox;
-import io.github.palexdev.materialfx.controls.MFXProgressBar;
-import io.github.palexdev.materialfx.dialogs.MFXGenericDialogBuilder;
-import io.github.palexdev.materialfx.dialogs.MFXStageDialog;
-import io.github.palexdev.materialfx.dialogs.MFXStageDialogBuilder;
-import io.github.palexdev.materialfx.enums.FloatMode;
-import io.github.palexdev.materialfx.theming.JavaFXThemes;
-import io.github.palexdev.materialfx.theming.MaterialFXStylesheets;
-import io.github.palexdev.materialfx.theming.UserAgentBuilder;
 import javafx.animation.Animation;
-import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.beans.binding.BooleanBinding;
-import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
-import javafx.collections.FXCollections;
 import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
 import javafx.css.PseudoClass;
@@ -47,6 +34,11 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.Stage;
+import org.glavo.m3fx.controls.M3Button;
+import org.glavo.m3fx.controls.M3ComboBox;
+import org.glavo.m3fx.controls.M3DialogPane;
+import org.glavo.m3fx.controls.M3ProgressBar;
+import org.glavo.m3fx.controls.M3TextInputVariant;
 import org.glavo.ruyi.imager.core.AppDirectories;
 import org.glavo.ruyi.imager.core.AppServices;
 import org.glavo.ruyi.imager.core.OperationResult;
@@ -86,7 +78,6 @@ import org.opentest4j.TestAbortedException;
 
 import java.awt.GraphicsEnvironment;
 import java.io.IOException;
-import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -148,9 +139,9 @@ public final class MainWindowJavaFxSmokeTest {
                 var start = MainWindow.class.getDeclaredMethod("startLocalImageTask", Task.class, Consumer.class);
                 start.setAccessible(true);
                 start.invoke(window, task, (Consumer<Boolean>) _ -> completions.incrementAndGet());
-                Button local = (Button) windowField(window, "localImageButton");
+                M3Button local = (M3Button) windowField(window, "localImageButton");
                 assertFalse(local.isDisabled());
-                assertTrue(((Button) windowField(window, "settingsButton")).isDisabled());
+                assertTrue(((M3Button) windowField(window, "settingsButton")).isDisabled());
                 local.fire();
                 assertTrue(local.isDisabled());
                 return null;
@@ -160,8 +151,8 @@ public final class MainWindowJavaFxSmokeTest {
                 assertSame(original, windowField(window, "state"));
                 assertEquals(0, completions.get());
                 assertFalse(windowBusy(window).get());
-                assertFalse(((Button) windowField(window, "localImageButton")).isDisabled());
-                assertFalse(((Button) windowField(window, "settingsButton")).isDisabled());
+                assertFalse(((M3Button) windowField(window, "localImageButton")).isDisabled());
+                assertFalse(((M3Button) windowField(window, "settingsButton")).isDisabled());
                 return null;
             });
         } finally {
@@ -191,7 +182,7 @@ public final class MainWindowJavaFxSmokeTest {
                 select.setAccessible(true);
                 select.invoke(window, image);
                 Object state = stateField.get(window);
-                var download = (Button) windowField(window, "downloadOsButton");
+                var download = (M3Button) windowField(window, "downloadOsButton");
                 assertFalse(download.isVisible());
                 assertFalse(download.isManaged());
                 window.showHomeCatalog(new MainWindow.CatalogLoadResult(List.of(image), Map.of()));
@@ -241,8 +232,8 @@ public final class MainWindowJavaFxSmokeTest {
                 var hardware = MainWindow.class.getDeclaredMethod("boardLabel");
                 hardware.setAccessible(true);
                 assertEquals("awol-d1dev (sd), sipeed-licheerv, sipeed-licheerv (alternate)", hardware.invoke(window));
-                assertFalse(((Button) windowField(window, "storageButton")).isDisabled());
-                assertTrue(((Button) windowField(window, "flashButton")).isDisabled());
+                assertFalse(((M3Button) windowField(window, "storageButton")).isDisabled());
+                assertTrue(((M3Button) windowField(window, "flashButton")).isDisabled());
             } finally {
                 window.shutdown();
             }
@@ -271,21 +262,18 @@ public final class MainWindowJavaFxSmokeTest {
             VBox content = (VBox) MainWindow.operatingSystemSelectionContent("Images", list,
                     List.of(shared, alternate, unassigned), shared, _ -> {});
             Scene scene = new Scene(content);
-            scene.getStylesheets().add(applicationStylesheet());
+            MainWindow.styleScene(scene);
             content.applyCss();
             content.layout();
-            @SuppressWarnings("unchecked")
-            MFXComboBox<MainWindow.FilterChoice> boards = (MFXComboBox<MainWindow.FilterChoice>) content.lookup("#image-board-filter");
-            @SuppressWarnings("unchecked")
-            MFXComboBox<MainWindow.FilterChoice> filter = (MFXComboBox<MainWindow.FilterChoice>) content.lookup("#image-supplier-filter");
-            @SuppressWarnings("unchecked")
-            MFXComboBox<MainWindow.FilterChoice> variants = (MFXComboBox<MainWindow.FilterChoice>) content.lookup("#image-variant-filter");
+            var boards = catalogFilter(content, "image-board-filter");
+            var filter = catalogFilter(content, "image-supplier-filter");
+            var variants = catalogFilter(content, "image-variant-filter");
             assertEquals(3, list.getItems().size());
-            boards.selectItem(new MainWindow.FilterChoice(""));
+            boards.setValue(new MainWindow.FilterChoice(""));
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("PLCT")), filter.getItems());
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("generic")), variants.getItems());
             assertSame(unassigned, list.getItems().getFirst());
-            boards.selectFirst();
+            boards.setValue(boards.getItems().getFirst());
             TextField search = (TextField) content.lookup(".selection-search");
             search.setText("board-b");
             assertEquals(1, list.getItems().size());
@@ -294,12 +282,12 @@ public final class MainWindowJavaFxSmokeTest {
             assertSame(shared, match);
             list.getSelectionModel().select(match);
             search.setText("");
-            boards.selectItem(new MainWindow.FilterChoice("board-a"));
+            boards.setValue(new MainWindow.FilterChoice("board-a"));
             assertSame(shared, list.getSelectionModel().getSelectedItem());
             search.setText("board-b");
             assertTrue(list.getItems().isEmpty());
             search.setText("");
-            filter.selectItem(new MainWindow.FilterChoice("PLCT"));
+            filter.setValue(new MainWindow.FilterChoice("PLCT"));
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("sd")), variants.getItems());
             assertNull(list.getSelectionModel().getSelectedItem());
             assertEquals(List.of(alternate), list.getItems());
@@ -308,19 +296,19 @@ public final class MainWindowJavaFxSmokeTest {
             flashable.setSelected(true);
             assertTrue(list.getItems().isEmpty());
             assertNull(list.getSelectionModel().getSelectedItem());
-            assertEquals("board-a", boards.getSelectedItem().value());
-            assertEquals("PLCT", filter.getSelectedItem().value());
+            assertEquals("board-a", boards.getValue().value());
+            assertEquals("PLCT", filter.getValue().value());
             assertEquals(List.of(new MainWindow.FilterChoice(null)), variants.getItems());
             flashable.setSelected(false);
-            filter.selectFirst();
+            filter.setValue(filter.getItems().getFirst());
             assertNull(list.getSelectionModel().getSelectedItem());
             assertEquals(2, list.getItems().size());
-            boards.selectFirst();
-            variants.selectItem(new MainWindow.FilterChoice("emmc"));
+            boards.setValue(boards.getItems().getFirst());
+            variants.setValue(new MainWindow.FilterChoice("emmc"));
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("board-a")), boards.getItems());
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("Sipeed")), filter.getItems());
-            variants.selectFirst();
-            filter.selectItem(new MainWindow.FilterChoice("Sipeed"));
+            variants.setValue(variants.getItems().getFirst());
+            filter.setValue(new MainWindow.FilterChoice("Sipeed"));
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("board-a")), boards.getItems());
             assertEquals(List.of(new MainWindow.FilterChoice(null), new MainWindow.FilterChoice("emmc"),
                     new MainWindow.FilterChoice("sd")), variants.getItems());
@@ -356,8 +344,8 @@ public final class MainWindowJavaFxSmokeTest {
                     assertNull(getter.invoke(state));
                 }
                 assertFalse(((Node) windowField(window, "catalogSurface")).isDisabled());
-                assertFalse(((Button) windowField(window, "storageButton")).isDisabled());
-                assertTrue(((Button) windowField(window, "flashButton")).isDisabled());
+                assertFalse(((M3Button) windowField(window, "storageButton")).isDisabled());
+                assertTrue(((M3Button) windowField(window, "flashButton")).isDisabled());
             } finally {
                 window.shutdown();
             }
@@ -368,21 +356,12 @@ public final class MainWindowJavaFxSmokeTest {
     /// Maximum time to wait for one JavaFX action.
     private static final long FX_TIMEOUT_SECONDS = 10L;
 
-    /// Starts the JavaFX toolkit with the application's MaterialFX theme for smoke tests.
+    /// Starts the JavaFX toolkit for smoke tests.
     @BeforeAll
     public static void startJavaFx() {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "JavaFX smoke tests require a graphics environment.");
         try {
-            Platform.startup(() -> {
-                Platform.setImplicitExit(false);
-                UserAgentBuilder.builder()
-                        .themes(JavaFXThemes.MODENA)
-                        .themes(MaterialFXStylesheets.forAssemble(true))
-                        .setDeploy(true)
-                        .setResolveAssets(true)
-                        .build()
-                        .setGlobal();
-            });
+            Platform.startup(() -> Platform.setImplicitExit(false));
         } catch (IllegalStateException _) {
         } catch (RuntimeException e) {
             throw new TestAbortedException("JavaFX toolkit is not available.", e);
@@ -474,7 +453,7 @@ public final class MainWindowJavaFxSmokeTest {
             assertTrue(entered.await(FX_TIMEOUT_SECONDS, TimeUnit.SECONDS));
             runOnJavaFxThread(() -> {
                 assertFalse(windowBusy(window).get());
-                assertFalse(((Button) windowField(window, "localImageButton")).isDisabled());
+                assertFalse(((M3Button) windowField(window, "localImageButton")).isDisabled());
                 var raw = MainWindow.class.getDeclaredMethod("selectRawLocalImage", Path.class);
                 raw.setAccessible(true);
                 raw.invoke(window, directory.resolve("offline.img"));
@@ -484,8 +463,8 @@ public final class MainWindowJavaFxSmokeTest {
             assertTrue(finished.await(FX_TIMEOUT_SECONDS, TimeUnit.SECONDS));
             runOnJavaFxThread(() -> {
                 assertTrue(((Label) windowField(window, "osValue")).getText().contains("offline.img"));
-                assertFalse(((Button) windowField(window, "storageButton")).isDisabled());
-                new Scene(window.root(), 840, 560);
+                assertFalse(((M3Button) windowField(window, "storageButton")).isDisabled());
+                MainWindow.styleScene(new Scene(window.root(), 840, 560));
                 window.root().applyCss();
                 window.root().layout();
                 assertNotNull(window.root().lookup(".catalog-surface .header-button"));
@@ -609,12 +588,12 @@ public final class MainWindowJavaFxSmokeTest {
             BlockDevice boot = blockDevice("boot", temporaryDirectory.resolve("boot.raw"));
             BlockDevice root = blockDevice("root", temporaryDirectory.resolve("root.raw"));
 
-            MFXComboBox<BlockDevice> bootSelector = new MFXComboBox<>();
+            M3ComboBox<BlockDevice> bootSelector = new M3ComboBox<>();
             bootSelector.getItems().setAll(List.of(boot, root));
-            MFXComboBox<BlockDevice> rootSelector = new MFXComboBox<>();
+            M3ComboBox<BlockDevice> rootSelector = new M3ComboBox<>();
             rootSelector.getItems().setAll(List.of(boot, root));
 
-            LinkedHashMap<String, MFXComboBox<BlockDevice>> selectors = new LinkedHashMap<>();
+            LinkedHashMap<String, M3ComboBox<BlockDevice>> selectors = new LinkedHashMap<>();
             selectors.put("boot", bootSelector);
             selectors.put("root", rootSelector);
 
@@ -684,7 +663,7 @@ public final class MainWindowJavaFxSmokeTest {
     public void activatesFocusedButtonForEnter() throws Exception {
         runOnJavaFxThread(() -> {
             AtomicInteger buttonActions = new AtomicInteger();
-            MFXButton cancelButton = new MFXButton("Cancel");
+            M3Button cancelButton = new M3Button("Cancel");
             cancelButton.setOnAction(_ -> buttonActions.incrementAndGet());
             Pane content = new Pane(cancelButton);
             AtomicInteger cancels = new AtomicInteger();
@@ -720,21 +699,21 @@ public final class MainWindowJavaFxSmokeTest {
             var list = MainWindow.catalogListView();
             var changes = new ArrayList<@Nullable ImageEntry>();
             Node browser = MainWindow.operatingSystemSelectionContent("Catalog", list, images, selected, changes::add);
-            Button reset = (Button) browser.lookup("#catalog-reset-filters");
+            M3Button reset = (M3Button) browser.lookup("#catalog-reset-filters");
             TextField search = (TextField) browser.lookup(".selection-search");
             CheckBox flashable = (CheckBox) browser.lookup(".catalog-flashable-filter");
             var menus = List.of("image-board-filter", "image-variant-filter", "image-supplier-filter").stream()
-                    .map(id -> (MFXComboBox<?>) browser.lookup("#" + id)).toList();
+                    .map(id -> catalogFilter(browser, id)).toList();
             assertTrue(reset.isDisabled());
             search.setText(selected.displayName());
-            menus.forEach(menu -> menu.selectIndex(1));
+            menus.forEach(menu -> menu.setValue(menu.getItems().get(1)));
             flashable.setSelected(true);
             assertFalse(reset.isDisabled());
             reset.fire();
             assertTrue(reset.isDisabled());
             assertTrue(search.getText().isEmpty());
             assertFalse(flashable.isSelected());
-            menus.forEach(menu -> assertEquals(new MainWindow.FilterChoice(null), menu.getSelectedItem()));
+            menus.forEach(menu -> assertEquals(new MainWindow.FilterChoice(null), menu.getValue()));
             assertSame(selected, list.getSelectionModel().getSelectedItem());
             assertTrue(changes.isEmpty());
 
@@ -800,19 +779,22 @@ public final class MainWindowJavaFxSmokeTest {
                 TextField searchField = assertInstanceOf(
                         TextField.class,
                         headerRow.getChildren().get(headerRow.getChildren().size() - 1));
-                StackPane selectionArea = assertInstanceOf(StackPane.class, contentBox.getChildren().get(2));
-                assertEquals(2, selectionArea.getChildren().size());
-                VBox emptyHint = assertInstanceOf(VBox.class, selectionArea.getChildren().get(1));
+                Scene scene = new Scene(contentBox, 800, 500);
+                MainWindow.styleScene(scene);
+                contentBox.applyCss();
+                contentBox.layout();
 
                 BooleanBinding canConfirm = MainWindow.selectionCanConfirm(listView);
                 assertTrue(canConfirm.get());
-                assertFalse(emptyHint.isVisible());
+                assertFalse(listView.getItems().isEmpty());
 
                 searchField.setText("no-such-image");
 
                 assertNull(listView.getSelectionModel().getSelectedItem());
                 assertFalse(canConfirm.get());
-                assertTrue(emptyHint.isVisible());
+                contentBox.layout();
+                assertTrue(listView.getItems().isEmpty());
+                assertSame(scene, listView.getPlaceholder().getScene());
             } finally {
                 Messages.setLocale(originalLocale);
             }
@@ -831,7 +813,7 @@ public final class MainWindowJavaFxSmokeTest {
             BlockDevice boot = blockDevice("boot", temporaryDirectory.resolve("boot.raw"));
             BlockDevice root = blockDevice("root", temporaryDirectory.resolve("root.raw"));
 
-            LinkedHashMap<String, MFXComboBox<BlockDevice>> selectors = new LinkedHashMap<>();
+            LinkedHashMap<String, M3ComboBox<BlockDevice>> selectors = new LinkedHashMap<>();
             selectors.put("boot", selector(List.of(boot, root), boot));
             selectors.put("root", selector(List.of(boot, root), root));
 
@@ -857,9 +839,7 @@ public final class MainWindowJavaFxSmokeTest {
             Parent parent = assertInstanceOf(Parent.class, content);
             Scene scene = new Scene(parent, 800, 400);
             parent.resize(800, 400);
-            @Nullable String stylesheet = applicationStylesheet();
-            assertNotNull(stylesheet);
-            scene.getStylesheets().add(stylesheet);
+            MainWindow.styleScene(scene);
 
             parent.applyCss();
             parent.layout();
@@ -884,10 +864,10 @@ public final class MainWindowJavaFxSmokeTest {
             Stage owner = new Stage();
             try {
                 var scene = new Scene(window.root(), 840, 560);
-                scene.getStylesheets().add(applicationStylesheet());
+                MainWindow.styleScene(scene);
                 owner.setScene(scene);
                 owner.show();
-                var selector = (MFXComboBox<?>) scene.lookup("#image-board-filter");
+                var selector = (M3ComboBox<?>) scene.lookup("#image-board-filter");
                 selector.show();
                 var popup = javafx.stage.Window.getWindows().stream()
                         .filter(w -> w instanceof javafx.stage.PopupWindow p && p.getOwnerWindow() == owner)
@@ -896,8 +876,8 @@ public final class MainWindowJavaFxSmokeTest {
                 content.applyCss();
                 content.layout();
                 Set<String> options = new java.util.HashSet<>();
-                for (Node cell : content.lookupAll(".mfx-combo-box-cell")) {
-                    Label label = assertInstanceOf(Label.class, cell.lookup(".label"));
+                for (Node cell : content.lookupAll(".m3-menu-item")) {
+                    Label label = assertInstanceOf(Label.class, cell.lookup(".m3-list-item-headline"));
                     options.add(label.getText());
                     assertTrue(((Color) label.getTextFill()).getBrightness() < 0.6, label.getText());
                     cell.pseudoClassStateChanged(PseudoClass.getPseudoClass("hover"), true);
@@ -913,73 +893,42 @@ public final class MainWindowJavaFxSmokeTest {
         });
     }
 
-    /// Verifies that MaterialFX selectors center their editor when no floating label is used.
-    ///
-    /// @throws Exception when JavaFX execution fails.
-    @Test
-    public void centersMaterialFxSelectorText() throws Exception {
-        runOnJavaFxThread(() -> {
-            MFXComboBox<String> selector = new MFXComboBox<>();
-            selector.setPrefWidth(220.0);
-            selector.setText("Simplified Chinese");
-            VBox parent = new VBox(selector);
-            Scene scene = new Scene(parent);
-            @Nullable String stylesheet = applicationStylesheet();
-            assertNotNull(stylesheet);
-            scene.getStylesheets().add(stylesheet);
-
-            parent.applyCss();
-            parent.autosize();
-            parent.layout();
-            selector.applyCss();
-            selector.layout();
-
-            TextField editor = assertInstanceOf(TextField.class, selector.lookup(".text-field"));
-            assertEquals(FloatMode.DISABLED, selector.getFloatMode());
-            assertEquals(
-                    selector.localToScene(selector.getBoundsInLocal()).getCenterY(),
-                    editor.localToScene(editor.getBoundsInLocal()).getCenterY(),
-                    0.5);
-            return null;
-        });
-    }
-
-    /// Verifies that the brand palette reaches MaterialFX controls without changing destructive action colors.
+    /// Verifies that the brand palette reaches the application's controls without changing destructive action colors.
     ///
     /// @throws Exception when JavaFX execution fails.
     @Test
     public void appliesBrandColorsToControls() throws Exception {
         runOnJavaFxThread(() -> {
-            MFXButton action = new MFXButton("Choose image");
+            M3Button action = new M3Button("Choose image");
             action.getStyleClass().add("step-button");
-            MFXButton destructive = new MFXButton("Write image");
+            M3Button destructive = new M3Button("Write image");
             destructive.getStyleClass().add("primary-action-button");
-            MFXButton secondary = new MFXButton("Use local image");
+            M3Button secondary = new M3Button("Use local image");
             secondary.getStyleClass().add("secondary-action-button");
-            MFXProgressBar progress = new MFXProgressBar(0.5);
-            MFXComboBox<String> selector = new MFXComboBox<>();
-            selector.setText("English");
+            M3ProgressBar progress = new M3ProgressBar(0.5);
+            M3ComboBox<String> selector = new M3ComboBox<>();
+            selector.setVariant(M3TextInputVariant.OUTLINED);
+            selector.getItems().add("English");
+            selector.setValue("English");
             VBox parent = new VBox(action, secondary, destructive, progress, selector);
             parent.getStyleClass().add("app-root");
             Scene scene = new Scene(parent, 400, 240);
-            @Nullable String stylesheet = applicationStylesheet();
-            assertNotNull(stylesheet);
-            scene.getStylesheets().add(stylesheet);
+            MainWindow.styleScene(scene);
             parent.applyCss();
             parent.layout();
 
             Color primary = Color.web("#0a2c7e");
-            assertEquals(primary, action.getBackground().getFills().getFirst().getFill());
-            assertEquals(Color.WHITE, action.getTextFill());
-            assertEquals(Color.web("#f4eedb"), secondary.getBackground().getFills().getFirst().getFill());
-            assertEquals(primary, secondary.getTextFill());
-            assertEquals(Color.web("#d33f49"), destructive.getBackground().getFills().getFirst().getFill());
-            assertEquals(primary, assertInstanceOf(Rectangle.class, progress.lookup(".bar1")).getFill());
+            assertEquals(primary, action.getContainerColor());
+            assertEquals(Color.WHITE, action.getContentColor());
+            assertEquals(Color.web("#f4eedb"), secondary.getContainerColor());
+            assertEquals(primary, secondary.getContentColor());
+            assertEquals(Color.web("#d33f49"), destructive.getContainerColor());
+            assertEquals(primary, assertInstanceOf(Rectangle.class, progress.lookup(".bar")).getFill());
 
             progress.setProgress(-1);
-            selector.pseudoClassStateChanged(PseudoClass.getPseudoClass("focus-within"), true);
+            selector.pseudoClassStateChanged(PseudoClass.getPseudoClass("focused"), true);
             parent.applyCss();
-            assertEquals(primary, assertInstanceOf(Rectangle.class, progress.lookup(".bar2")).getFill());
+            assertEquals(primary, assertInstanceOf(Rectangle.class, progress.lookup(".m3-progress-bar-secondary-bar")).getFill());
             assertEquals(primary, selector.getBorder().getStrokes().getFirst().getTopStroke());
             return null;
         });
@@ -1317,13 +1266,13 @@ public final class MainWindowJavaFxSmokeTest {
                 images.getSelectionModel().selectFirst();
                 var devices = MainWindow.class.getDeclaredMethod("showStorageDevices", List.class);
                 Scene scene = new Scene(window.root(), 840, 560);
-                scene.getStylesheets().add(applicationStylesheet());
+                MainWindow.styleScene(scene);
                 window.root().applyCss();
                 devices.setAccessible(true);
                 devices.invoke(window, List.of(blockDevice("example", directory.resolve("target.raw"))));
-                var next = (Button) windowField(window, "storageButton");
-                var review = (Button) windowField(window, "reviewButton");
-                var flash = (Button) windowField(window, "flashButton");
+                var next = (M3Button) windowField(window, "storageButton");
+                var review = (M3Button) windowField(window, "reviewButton");
+                var flash = (M3Button) windowField(window, "flashButton");
                 next.fire();
                 assertTrue(((Node) windowField(window, "targetPage")).isVisible());
                 Node targetBody = (Node) windowField(window, "targetBody");
@@ -1356,7 +1305,7 @@ public final class MainWindowJavaFxSmokeTest {
                 assertFalse(flash.isDisabled());
                 var steps = (List<?>) windowField(window, "stepButtons");
                 Node reviewPage = (Node) windowField(window, "reviewPage");
-                Button backToTarget = (Button) reviewPage.lookup(".header-button");
+                M3Button backToTarget = (M3Button) reviewPage.lookup(".header-button");
                 assertEquals(Messages.get("gui.wizard.back"), backToTarget.getText());
                 backToTarget.fire();
                 assertEquals(reducedMotion ? 0 : -8, targetBody.getTranslateX());
@@ -1374,7 +1323,7 @@ public final class MainWindowJavaFxSmokeTest {
                 assertTrue(review.isDisabled());
                 search.clear();
                 assertTrue(review.isDisabled());
-                Button backToImage = (Button) review.getParent().lookup(".header-button");
+                M3Button backToImage = (M3Button) review.getParent().lookup(".header-button");
                 assertEquals(Messages.get("gui.wizard.back"), backToImage.getText());
                 backToImage.fire();
                 assertEquals(0, images.getSelectionModel().getSelectedIndex());
@@ -1402,12 +1351,12 @@ public final class MainWindowJavaFxSmokeTest {
         try {
             var expected = runOnJavaFxThread(() -> {
                 Scene scene = new Scene(window.root(), 840, 560);
-                scene.getStylesheets().add(applicationStylesheet());
+                MainWindow.styleScene(scene);
                 window.showHomeCatalog(new MainWindow.CatalogLoadResult(manyImages(), Map.of()));
                 ((ListView<?>) windowField(window, "catalogList")).getSelectionModel().selectFirst();
                 window.root().applyCss();
                 window.root().layout();
-                Button next = (Button) windowField(window, "storageButton");
+                M3Button next = (M3Button) windowField(window, "storageButton");
                 var bounds = next.localToScene(next.getLayoutBounds());
                 windowBusy(window).addListener((_, _, busy) -> {
                     if (!busy) finished.countDown();
@@ -1419,7 +1368,7 @@ public final class MainWindowJavaFxSmokeTest {
                         window.root().lookup(".device-scroll .progress-indicator"));
                 assertTrue(spinner.isIndeterminate());
                 assertFalse(spinner.isDisabled());
-                Button review = (Button) windowField(window, "reviewButton");
+                M3Button review = (M3Button) windowField(window, "reviewButton");
                 assertEquals(bounds, review.localToScene(review.getLayoutBounds()));
                 assertTrue(review.isDisabled());
                 assertTrue(review.getParent().lookup(".header-button").isDisabled());
@@ -1437,7 +1386,7 @@ public final class MainWindowJavaFxSmokeTest {
                     scroll.setVvalue(scroll.getVmax());
                     window.root().layout();
                 }
-                Button review = (Button) windowField(window, "reviewButton");
+                M3Button review = (M3Button) windowField(window, "reviewButton");
                 assertEquals(expected, review.localToScene(review.getLayoutBounds()));
                 assertTrue(review.isDisabled());
                 return null;
@@ -1461,7 +1410,7 @@ public final class MainWindowJavaFxSmokeTest {
                         "generic", "dd-v1", Map.of("disk", "disk.img"));
                 window.showHomeCatalog(new MainWindow.CatalogLoadResult(List.of(entry), Map.of()));
                 Scene scene = new Scene(window.root(), width, 650);
-                scene.getStylesheets().add(applicationStylesheet());
+                MainWindow.styleScene(scene);
                 ((ListView<?>) windowField(window, "catalogList")).getSelectionModel().selectFirst();
                 window.root().applyCss();
                 window.root().layout();
@@ -1499,9 +1448,9 @@ public final class MainWindowJavaFxSmokeTest {
             try {
                 window.showHomeCatalog(new MainWindow.CatalogLoadResult(manyImages(), Map.of()));
                 Scene scene = new Scene(window.root(), width, width == 840 ? 560 : 700);
-                scene.getStylesheets().add(applicationStylesheet());
+                MainWindow.styleScene(scene);
                 Label status = assertInstanceOf(Label.class, windowField(window, "statusLabel"));
-                MFXProgressBar progress = assertInstanceOf(MFXProgressBar.class, windowField(window, "progressBar"));
+                M3ProgressBar progress = assertInstanceOf(M3ProgressBar.class, windowField(window, "progressBar"));
                 Node settings = assertInstanceOf(Node.class, windowField(window, "settingsButton"));
                 window.root().applyCss();
                 window.root().layout();
@@ -1525,9 +1474,9 @@ public final class MainWindowJavaFxSmokeTest {
                 assertTrue(rail.localToScene(rail.getLayoutBounds()).getMaxX()
                         < catalog.localToScene(catalog.getLayoutBounds()).getMinX());
                 assertAbove(catalog, footer);
-                var local = (Button) windowField(window, "localImageButton");
-                var download = (Button) windowField(window, "downloadOsButton");
-                var next = (Button) windowField(window, "storageButton");
+                var local = (M3Button) windowField(window, "localImageButton");
+                var download = (M3Button) windowField(window, "downloadOsButton");
+                var next = (M3Button) windowField(window, "storageButton");
                 assertAbove(catalog, local);
                 assertTrue(next.isDisabled());
                 var list = (ListView<?>) windowField(window, "catalogList");
@@ -1626,7 +1575,7 @@ public final class MainWindowJavaFxSmokeTest {
             Label footer = new Label("Save settings");
             VBox surface = new VBox(root, footer);
             Scene scene = new Scene(surface, 560, 1000);
-            scene.getStylesheets().add(applicationStylesheet());
+            MainWindow.styleScene(scene);
             Node button = applicationUpdate ? settings.applicationUpdateButton() : settings.metadataUpdateButton();
             Parent section = button.getParent().getParent();
             surface.applyCss();
@@ -1640,12 +1589,12 @@ public final class MainWindowJavaFxSmokeTest {
             surface.applyCss();
             surface.layout();
             assertEquals(footerY, footer.localToScene(footer.getLayoutBounds()).getMinY(), 0.5);
-            MFXProgressBar progress = assertInstanceOf(MFXProgressBar.class, section.lookup(".mfx-progress-bar"));
+            M3ProgressBar progress = assertInstanceOf(M3ProgressBar.class, section.lookup(".m3-progress-bar"));
             Label status = assertInstanceOf(Label.class, section.lookup(".settings-update-status"));
             assertTrue(progress.isVisible());
             assertTrue(progress.isManaged());
             assertEquals(100, progress.getWidth(), 0.5);
-            assertEquals(-1, progress.getProgress());
+            assertTrue(progress.isIndeterminate());
             assertAbove(button, status);
             assertAbove(progress, status);
             assertEquals(button.localToScene(button.getLayoutBounds()).getCenterY(),
@@ -1705,18 +1654,17 @@ public final class MainWindowJavaFxSmokeTest {
                     UpdateSource.of(directory.resolve("update.json")), true, UpdateChannel.STABLE,
                     new SimpleBooleanProperty());
             try {
-                MFXButton cancel = new MFXButton(Messages.get("gui.dialog.cancel"));
+                M3Button cancel = new M3Button(Messages.get("gui.dialog.cancel"));
                 cancel.getStyleClass().addAll("dialog-button", "dialog-secondary-button");
-                MFXButton save = new MFXButton(Messages.get("gui.settings.save"));
+                M3Button save = new M3Button(Messages.get("gui.settings.save"));
                 save.getStyleClass().addAll("dialog-button", "dialog-primary-button");
-                var dialog = MFXGenericDialogBuilder.build()
-                        .setHeaderText(Messages.get("gui.settings.title"))
-                        .setContent(settings.root())
-                        .setShowClose(false).setShowMinimize(false).setShowAlwaysOnTop(false)
-                        .addStyleClasses("material-dialog", "material-settings-dialog")
-                        .addActions(cancel, save).get();
+                var dialog = MainWindow.windowDialogPane();
+                dialog.setHeadline(Messages.get("gui.settings.title"));
+                dialog.setContent(settings.root());
+                dialog.getStyleClass().addAll("material-dialog", "material-settings-dialog");
+                dialog.getActions().addAll(cancel, save);
                 Scene scene = new Scene(dialog);
-                scene.getStylesheets().add(applicationStylesheet());
+                MainWindow.styleScene(scene);
                 dialog.applyCss();
                 dialog.autosize();
                 dialog.layout();
@@ -1726,11 +1674,12 @@ public final class MainWindowJavaFxSmokeTest {
                 double controlX = language.localToScene(language.getLayoutBounds()).getMinX();
                 assertEquals(controlX, version.localToScene(version.getLayoutBounds()).getMinX(), 0.5);
                 assertEquals(controlX, update.localToScene(update.getLayoutBounds()).getMinX(), 0.5);
-                Node header = dialog.lookup(".header-label");
+                Label header = assertInstanceOf(Label.class, dialog.lookup(".header-panel .label"));
+                assertEquals(dialog.getHeadline(), header.getText());
                 assertTrue(language.localToScene(language.getLayoutBounds()).getMinY()
                         - header.localToScene(header.getLayoutBounds()).getMaxY() >= 12);
-                assertTrue(dialog.getWidth() <= 500);
-                assertTrue(dialog.getHeight() < 320);
+                assertTrue(dialog.getWidth() <= 500, () -> "Settings dialog width: " + dialog.getWidth());
+                assertTrue(dialog.getHeight() < 320, () -> "Settings dialog height: " + dialog.getHeight());
                 double initialHeight = dialog.getHeight();
                 double initialWidth = dialog.getWidth();
                 settings.metadataUpdateStarted();
@@ -1826,7 +1775,7 @@ public final class MainWindowJavaFxSmokeTest {
             assertTrue(finished.get(FX_TIMEOUT_SECONDS, TimeUnit.SECONDS));
             runOnJavaFxThread(() -> {
                 assertEquals(true, windowField(window, "downloadPaused"));
-                Button pause = assertInstanceOf(Button.class, windowField(window, "pauseDownloadButton"));
+                M3Button pause = assertInstanceOf(M3Button.class, windowField(window, "pauseDownloadButton"));
                 assertTrue(pause.isVisible());
                 assertEquals("Resume download", pause.getText());
                 Label status = assertInstanceOf(Label.class, windowField(window, "statusLabel"));
@@ -1853,7 +1802,7 @@ public final class MainWindowJavaFxSmokeTest {
         try {
             Messages.setLocale(Locale.ENGLISH);
             runOnJavaFxThread(() -> {
-                Button pause = assertInstanceOf(Button.class, windowField(window, "pauseDownloadButton"));
+                M3Button pause = assertInstanceOf(M3Button.class, windowField(window, "pauseDownloadButton"));
                 assertFalse(pause.isVisible());
                 var refresh = MainWindow.class.getDeclaredMethod("refreshDownloadControls");
                 refresh.setAccessible(true);
@@ -2004,7 +1953,7 @@ public final class MainWindowJavaFxSmokeTest {
                 finish.invoke(window);
                 Label status = assertInstanceOf(Label.class, windowField(window, "statusLabel"));
                 assertEquals("Download paused: 5.0 MiB downloaded, can resume from 50%", status.getText());
-                Button pause = assertInstanceOf(Button.class, windowField(window, "pauseDownloadButton"));
+                M3Button pause = assertInstanceOf(M3Button.class, windowField(window, "pauseDownloadButton"));
                 assertTrue(pause.isVisible());
                 assertFalse(pause.isDisabled());
                 assertEquals("Resume download", pause.getText());
@@ -2056,7 +2005,7 @@ public final class MainWindowJavaFxSmokeTest {
                         "startBackgroundTask", Task.class, Consumer.class, Consumer.class);
                 start.setAccessible(true);
                 start.invoke(window, task, (Consumer<Boolean>) _ -> { }, (Consumer<@Nullable Throwable>) _ -> { });
-                Button pause = assertInstanceOf(Button.class, windowField(window, "pauseDownloadButton"));
+                M3Button pause = assertInstanceOf(M3Button.class, windowField(window, "pauseDownloadButton"));
                 assertTrue(pause.isVisible());
                 assertTrue(pause.isDisabled());
                 return null;
@@ -2064,7 +2013,7 @@ public final class MainWindowJavaFxSmokeTest {
             release.countDown();
             assertTrue(finished.get(FX_TIMEOUT_SECONDS, TimeUnit.SECONDS));
             runOnJavaFxThread(() -> {
-                Button pause = assertInstanceOf(Button.class, windowField(window, "pauseDownloadButton"));
+                M3Button pause = assertInstanceOf(M3Button.class, windowField(window, "pauseDownloadButton"));
                 assertFalse(pause.isDisabled());
                 Label status = assertInstanceOf(Label.class, windowField(window, "statusLabel"));
                 assertEquals("Download paused: 5.0 MiB downloaded, can resume from 50%", status.getText());
@@ -2272,8 +2221,9 @@ public final class MainWindowJavaFxSmokeTest {
                 try {
                     for (int attempt = 0; attempt < 100 && !dialogObserved.get(); attempt++) {
                         Thread.sleep(50L);
-                        dialogObserved.set(runOnJavaFxThread(
-                                () -> windowField(window, "interruptConfirmationDialog") != null));
+                        dialogObserved.set(runOnJavaFxThread(() ->
+                                windowField(window, "interruptConfirmationDialog") instanceof Stage dialog
+                                        && dialog.isShowing() && dialog.getOwner() == owner));
                     }
                 } catch (Exception exception) {
                     failure.set(exception);
@@ -2427,7 +2377,7 @@ public final class MainWindowJavaFxSmokeTest {
 
             boolean closedRequest = requestCloseWithEnter(window, closed::countDown, content -> {
                 @Nullable Node exit = content.lookupAll(".dialog-secondary-button").stream()
-                        .filter(Button.class::isInstance)
+                        .filter(M3Button.class::isInstance)
                         .findFirst()
                         .orElse(null);
                 assertNotNull(exit, "the close confirmation should have an explicit exit button");
@@ -2461,6 +2411,7 @@ public final class MainWindowJavaFxSmokeTest {
         FutureTask<Boolean> enter = new FutureTask<>(() -> {
             @Nullable Node content = window.interruptConfirmationContent();
             assertNotNull(content, "the close confirmation should be shown");
+            assertInstanceOf(M3DialogPane.class, content);
             beforeEnter.accept(content);
             content.fireEvent(keyPressed(KeyCode.ENTER));
             return true;
@@ -2559,15 +2510,21 @@ public final class MainWindowJavaFxSmokeTest {
         }
     }
 
+    /// Returns the catalog filter identified by its control ID.
+    @SuppressWarnings("unchecked")
+    private static M3ComboBox<MainWindow.FilterChoice> catalogFilter(Node content, String id) {
+        return (M3ComboBox<MainWindow.FilterChoice>) assertInstanceOf(M3ComboBox.class, content.lookup("#" + id));
+    }
+
     /// Creates a block-device selector with a selected value.
     ///
     /// @param devices available devices.
     /// @param selected selected device.
     /// @return configured selector.
-    private static MFXComboBox<BlockDevice> selector(
+    private static M3ComboBox<BlockDevice> selector(
             @Unmodifiable List<BlockDevice> devices,
             BlockDevice selected) {
-        MFXComboBox<BlockDevice> selector = new MFXComboBox<>();
+        M3ComboBox<BlockDevice> selector = new M3ComboBox<>();
         selector.getItems().setAll(devices);
         selector.setValue(selected);
         return selector;
@@ -2585,14 +2542,6 @@ public final class MainWindowJavaFxSmokeTest {
             }
         }
         return null;
-    }
-
-    /// Returns the application stylesheet for GUI smoke tests.
-    ///
-    /// @return stylesheet URL, or null when missing.
-    private static @Nullable String applicationStylesheet() {
-        @Nullable URL stylesheet = MainWindow.class.getResource("/org/glavo/ruyi/imager/gui/application.css");
-        return stylesheet == null ? null : stylesheet.toExternalForm();
     }
 
     /// Creates enough image entries to require scrolling in the operating-system list.

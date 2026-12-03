@@ -18,44 +18,26 @@
     -fx-faint-focus-color: rgba(10, 44, 126, 0.15);
 }
 
-.mfx-text-field,
-.mfx-combo-box-cell {
-    -mfx-main: -ruyi-primary;
+.m3-combo-box,
+.m3-progress-bar {
+    -m3-color-primary: -ruyi-primary;
 }
 
-.mfx-combo-box-cell {
-    -mfx-hover: -ruyi-primary-subtle;
-    -mfx-selected: -ruyi-primary-selected;
+.m3-progress-bar {
+    -m3-color-secondary-container: -ruyi-primary-selected;
 }
 
-.mfx-combo-box .caret .mfx-ripple-generator {
-    -mfx-ripple-color: rgba(10, 44, 126, 0.1);
-}
-
-.mfx-progress-bar .track {
-    -fx-fill: -ruyi-primary-selected;
-}
-
-.mfx-progress-bar .bar1,
-.mfx-progress-bar .bar2 {
-    -fx-fill: -ruyi-primary;
-}
-
-/* MaterialFX declares Open Sans directly, so inherited root fonts do not reach these controls. */
 .root,
-.mfx-button,
-.mfx-text-field,
-.mfx-combo-box-cell .label {
+.m3-button,
+.m3-combo-box .label,
+.m3-combo-box .m3-combo-editor,
+.m3-combo-options .m3-list-item-headline,
+.material-dialog .header-panel .label {
     -fx-font-family: "Alibaba PuHuiTi 3.0 65 Medium";
 }
 
-.mfx-combo-box-cell .label {
-    -fx-text-fill: #18212b;
-}
-
-/* Combo boxes do not use floating labels; INLINE places their editor at the bottom. */
-.mfx-combo-box {
-    -mfx-float-mode: disabled;
+.m3-combo-options .m3-menu-item {
+    -m3-menu-item-label-color: #18212b;
 }
 
 .app-root {
@@ -114,18 +96,28 @@
     -fx-text-fill: #5a6673;
 }
 
-.status-action-button {
+/* Match the installed theme's size/shape selectors without replacing its interaction skin. */
+.root .m3-button.m3-button-round {
+    -m3-container-shape: 8px;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-background-insets: 0;
+    -fx-border-insets: 0;
+}
+
+.root .m3-button.status-action-button {
+    -m3-container-shape: 6px;
     -fx-font-size: 12px;
     -fx-padding: 2 12;
     -fx-background-radius: 6;
     -fx-border-radius: 6;
-    -fx-background-color: #e8ecf0;
-    -fx-text-fill: #2f3b47;
+    -m3-container-color: #e8ecf0;
+    -m3-content-color: #2f3b47;
     -fx-cursor: hand;
 }
 
 .status-action-button:hover {
-    -fx-background-color: #dde3e9;
+    -m3-container-color: #dde3e9;
 }
 
 .status-action-button:disabled {
@@ -258,16 +250,14 @@
 .step-button {
     -fx-min-width: 138px;
     -fx-padding: 9 14;
-    -fx-background-color: -ruyi-primary;
-    -fx-text-fill: #ffffff;
+    -m3-container-color: -ruyi-primary;
+    -m3-content-color: white;
     -fx-font-weight: 700;
-    -fx-background-radius: 8;
     -fx-border-color: -ruyi-primary;
-    -fx-border-radius: 8;
 }
 
 .step-button:hover {
-    -fx-background-color: #0f3fae;
+    -m3-container-color: #0f3fae;
     -fx-border-color: #0f3fae;
 }
 
@@ -337,12 +327,10 @@
 .cancel-flash-button {
     -fx-min-width: 120px;
     -fx-padding: 9 14;
-    -fx-background-color: #fff7f7;
-    -fx-text-fill: #b42c36;
+    -m3-container-color: #fff7f7;
+    -m3-content-color: #b42c36;
     -fx-font-weight: 700;
-    -fx-background-radius: 8;
     -fx-border-color: #e6b9bd;
-    -fx-border-radius: 8;
 }
 
 .phase-progress-box {
@@ -382,62 +370,51 @@
 }
 
 .phase-progress-bar {
+    -m3-track-thickness: 8px;
     -fx-pref-height: 8px;
 }
 
 .primary-action-button {
     -fx-min-width: 150px;
     -fx-padding: 10 18;
-    -fx-background-color: #d33f49;
-    -fx-text-fill: #ffffff;
+    -m3-container-color: #d33f49;
+    -m3-content-color: white;
     -fx-font-weight: 700;
-    -fx-background-radius: 8;
-    -fx-border-radius: 8;
 }
 
 .secondary-action-button {
     -fx-min-width: 150px;
     -fx-padding: 9 14;
-    -fx-background-color: -ruyi-secondary;
-    -fx-text-fill: -ruyi-primary;
+    -m3-container-color: -ruyi-secondary;
+    -m3-content-color: -ruyi-primary;
     -fx-font-weight: 700;
-    -fx-background-radius: 8;
     -fx-border-color: transparent;
-    -fx-border-radius: 8;
 }
 
 .header-button {
     -fx-padding: 8 12;
-    -fx-background-color: -ruyi-background;
-    -fx-text-fill: #394756;
+    -m3-container-color: -ruyi-background;
+    -m3-content-color: #394756;
     -fx-font-weight: 700;
-    -fx-background-radius: 8;
     -fx-border-color: #d9dde5;
-    -fx-border-radius: 8;
 }
 
 .settings-language-selector {
     -fx-background-color: #ffffff;
-    -fx-text-fill: #394756;
+    -m3-color-on-surface: #394756;
     -fx-border-color: #d9dde5;
     -fx-border-radius: 8;
     -fx-background-radius: 8;
     -fx-min-width: 220px;
 }
 
-.selection-list-view {
-    -fx-background-color: #ffffff;
-    -fx-background-radius: 8;
-    -fx-border-color: #e5e7eb;
-    -fx-border-radius: 8;
-    -fx-padding: 4;
-    -fx-effect: null;
+.settings-language-selector:focused,
+.settings-language-selector:editor-focused,
+.settings-language-selector:showing {
+    -fx-border-color: -ruyi-primary;
 }
 
-.selection-list-view .list-view {
-    -fx-effect: null;
-}
-
+.selection-list-view,
 .catalog-list-view {
     -fx-background-color: #ffffff;
     -fx-background-radius: 8;
@@ -445,9 +422,6 @@
     -fx-border-radius: 8;
     -fx-padding: 4;
     -fx-effect: null;
-    -mfx-track-color: rgb(230, 230, 230);
-    -mfx-thumb-color: rgb(137, 137, 137);
-    -mfx-thumb-hover-color: rgb(89, 88, 91);
 }
 
 .selection-content {
@@ -469,7 +443,7 @@
     -fx-font-size: 12px;
 }
 
-.selection-list-view .mfx-scroll-bar:vertical {
+.selection-list-view .scroll-bar:vertical {
     -fx-padding: 5 0.5 5 0.5;
 }
 
@@ -515,7 +489,7 @@
 
 .catalog-list-view .scroll-bar:horizontal .track,
 .catalog-list-view .scroll-bar:vertical .track {
-    -fx-background-color: -mfx-track-color;
+    -fx-background-color: #e6e6e6;
     -fx-border-color: transparent;
     -fx-background-radius: 2em;
     -fx-border-radius: 2em;
@@ -537,14 +511,14 @@
 
 .catalog-list-view .scroll-bar:horizontal .thumb,
 .catalog-list-view .scroll-bar:vertical .thumb {
-    -fx-background-color: -mfx-thumb-color;
+    -fx-background-color: #898989;
     -fx-background-insets: 2, 0, 0;
     -fx-background-radius: 2em;
 }
 
 .catalog-list-view .scroll-bar:horizontal .thumb:hover,
 .catalog-list-view .scroll-bar:vertical .thumb:hover {
-    -fx-background-color: -mfx-thumb-hover-color;
+    -fx-background-color: #59585b;
     -fx-background-insets: 1.5, 0, 0;
     -fx-background-radius: 2em;
 }
@@ -592,11 +566,7 @@
     -fx-cursor: default;
 }
 
-.selection-list-view .list-cell:selected {
-    -fx-background-color: -ruyi-primary-selected;
-    -fx-text-fill: -ruyi-primary;
-}
-
+.selection-list-view .list-cell:selected,
 .catalog-list-view .list-cell:selected {
     -fx-background-color: -ruyi-primary-selected;
     -fx-text-fill: -ruyi-primary;
@@ -620,6 +590,8 @@
     -fx-background-color: #ffe5d6;
 }
 
+.selection-list-view .list-cell.flashable-image-cell:selected,
+.selection-list-view .list-cell.safe-target-cell:selected,
 .catalog-list-view .list-cell.flashable-image-cell:selected {
     -fx-background-color: -ruyi-primary-selected;
     -fx-text-fill: -ruyi-primary;
@@ -671,28 +643,21 @@
     -fx-text-fill: #a33a25;
 }
 
-.material-dialog {
+.m3-dialog-pane.material-dialog {
+    -m3-container-shape: 8px;
+    -m3-content-padding: 20px;
+}
+
+.material-dialog .m3-dialog-surface {
     -fx-background-color: #ffffff;
-    -fx-background-radius: 8;
-    -fx-padding: 20;
-    -fx-font-family: "Alibaba PuHuiTi 3.0 65 Medium";
 }
 
-.material-dialog .header-label,
-.material-dialog .content,
-.material-dialog .actions-pane .mfx-button {
-    -fx-font-family: "Alibaba PuHuiTi 3.0 65 Medium";
+.m3-dialog-pane.material-selection-dialog,
+.m3-dialog-pane.material-search-selection-dialog {
+    -m3-container-max-width: 800px;
 }
 
-.material-search-selection-dialog .header-label {
-    -fx-font-size: 0;
-    -fx-min-height: 0;
-    -fx-pref-height: 0;
-    -fx-max-height: 0;
-    -fx-padding: 0;
-}
-
-.material-search-selection-dialog .content-container {
+.material-search-selection-dialog .content {
     -fx-padding: 0 0 10 0;
 }
 
@@ -720,12 +685,28 @@
     -fx-pref-width: 440px;
     -fx-max-width: 440px;
     -fx-spacing: 20;
-    -fx-padding: 18 0 12 0;
 }
 
-.material-settings-dialog .header-label {
+.m3-dialog-pane.material-settings-dialog {
+    -m3-content-padding: 12px;
+}
+
+.material-settings-dialog .header-panel {
+    -fx-padding: 0 0 12 0;
+}
+
+.material-settings-dialog .header-panel .label {
     -fx-font-size: 16px;
     -fx-font-weight: 700;
+}
+
+.material-settings-dialog .m3-dialog-actions {
+    -fx-padding: 8 0 0 0;
+}
+
+.material-settings-dialog .settings-language-selector {
+    -fx-min-height: 40px;
+    -fx-pref-height: 40px;
 }
 
 .settings-section {
@@ -740,7 +721,7 @@
 
 .settings-grid {
     -fx-hgap: 18;
-    -fx-vgap: 16;
+    -fx-vgap: 10;
 }
 
 .settings-label {
@@ -768,17 +749,15 @@
 .settings-action-button {
     -fx-min-width: 150px;
     -fx-padding: 8 14;
-    -fx-background-color: -ruyi-secondary;
-    -fx-text-fill: -ruyi-primary;
+    -m3-container-color: -ruyi-secondary;
+    -m3-content-color: -ruyi-primary;
     -fx-font-weight: 700;
-    -fx-background-radius: 8;
     -fx-border-color: transparent;
-    -fx-border-radius: 8;
 }
 
 .secondary-action-button:hover,
 .settings-action-button:hover {
-    -fx-background-color: -ruyi-secondary-hover;
+    -m3-container-color: -ruyi-secondary-hover;
 }
 
 .settings-update-status {
@@ -851,26 +830,24 @@
     -fx-min-width: 96px;
     -fx-padding: 8 14;
     -fx-font-weight: 700;
-    -fx-background-radius: 8;
-    -fx-border-radius: 8;
 }
 
 .dialog-primary-button {
-    -fx-background-color: -ruyi-primary;
-    -fx-text-fill: #ffffff;
+    -m3-container-color: -ruyi-primary;
+    -m3-content-color: white;
 }
 
 .material-confirm-dialog .dialog-primary-button,
 .material-error-dialog .dialog-primary-button {
-    -fx-background-color: #d33f49;
+    -m3-container-color: #d33f49;
 }
 
 .material-warning-dialog .dialog-primary-button {
-    -fx-background-color: #a86a00;
+    -m3-container-color: #a86a00;
 }
 
 .dialog-secondary-button {
-    -fx-background-color: #ffffff;
-    -fx-text-fill: #394756;
+    -m3-container-color: white;
+    -m3-content-color: #394756;
     -fx-border-color: #d9dde5;
 }

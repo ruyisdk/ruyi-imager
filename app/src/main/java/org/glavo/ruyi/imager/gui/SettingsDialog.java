@@ -3,21 +3,15 @@
 
 package org.glavo.ruyi.imager.gui;
 
-import io.github.palexdev.materialfx.controls.MFXButton;
-import io.github.palexdev.materialfx.controls.MFXComboBox;
-import io.github.palexdev.materialfx.controls.MFXProgressBar;
 import javafx.application.Platform;
 import javafx.beans.value.ObservableBooleanValue;
-import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
-import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.ProgressBar;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.HBox;
@@ -26,7 +20,9 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
-import javafx.util.StringConverter;
+import org.glavo.m3fx.controls.M3Button;
+import org.glavo.m3fx.controls.M3ComboBox;
+import org.glavo.m3fx.controls.M3ProgressBar;
 import org.glavo.ruyi.imager.i18n.Messages;
 import org.glavo.ruyi.imager.update.BuildInfo;
 import org.glavo.ruyi.imager.update.UpdateChannel;
@@ -50,16 +46,16 @@ final class SettingsDialog {
     private final VBox root;
 
     /// Language selector.
-    private final MFXComboBox<LanguageOption> languageSelector;
+    private final M3ComboBox<LanguageOption> languageSelector;
 
     /// Automatic application update check option.
     private final CheckBox automaticUpdateChecks;
 
     /// Application update channel selector.
-    private final MFXComboBox<UpdateChannel> updateChannelSelector;
+    private final M3ComboBox<UpdateChannel> updateChannelSelector;
 
     /// Application update check button.
-    private final Button applicationUpdateButton;
+    private final M3Button applicationUpdateButton;
 
     /// Application update status.
     private final Label applicationUpdateStatus;
@@ -68,10 +64,10 @@ final class SettingsDialog {
     private final Label applicationUpdateError = createStatusLabel();
 
     /// Indeterminate progress shown while checking application updates.
-    private final MFXProgressBar applicationUpdateProgress = createProgressBar();
+    private final M3ProgressBar applicationUpdateProgress = createProgressBar();
 
     /// Manual metadata update button.
-    private final Button metadataUpdateButton;
+    private final M3Button metadataUpdateButton;
 
     /// Manual metadata update status.
     private final Label metadataUpdateStatus;
@@ -80,7 +76,7 @@ final class SettingsDialog {
     private final Label metadataUpdateError = createStatusLabel();
 
     /// Indeterminate progress shown while updating repository metadata.
-    private final MFXProgressBar metadataUpdateProgress = createProgressBar();
+    private final M3ProgressBar metadataUpdateProgress = createProgressBar();
 
     /// Creates settings controls with current values.
     ///
@@ -102,10 +98,10 @@ final class SettingsDialog {
         this.automaticUpdateChecks.setSelected(automaticUpdateChecks);
         this.automaticUpdateChecks.getStyleClass().add("settings-checkbox");
         this.updateChannelSelector = createUpdateChannelSelector(updateChannel);
-        this.applicationUpdateButton = new MFXButton(Messages.get("gui.settings.checkForUpdates"));
+        this.applicationUpdateButton = new M3Button(Messages.get("gui.settings.checkForUpdates"));
         this.applicationUpdateButton.getStyleClass().add("settings-action-button");
         this.applicationUpdateStatus = createStatusLabel();
-        this.metadataUpdateButton = new MFXButton(Messages.get("gui.settings.updateMetadata"));
+        this.metadataUpdateButton = new M3Button(Messages.get("gui.settings.updateMetadata"));
         this.metadataUpdateButton.getStyleClass().add("settings-action-button");
         this.metadataUpdateStatus = createStatusLabel();
 
@@ -161,7 +157,7 @@ final class SettingsDialog {
     ///
     /// @return selected locale.
     Locale selectedLocale() {
-        return languageSelector.getValue().locale();
+        return languageSelector.valueProperty().get().locale();
     }
 
     /// Returns whether startup application update checks are enabled.
@@ -175,20 +171,20 @@ final class SettingsDialog {
     ///
     /// @return selected update channel.
     UpdateChannel selectedUpdateChannel() {
-        return updateChannelSelector.getValue();
+        return updateChannelSelector.valueProperty().get();
     }
 
     /// Returns the manual metadata update button.
     ///
     /// @return metadata update button.
-    Button metadataUpdateButton() {
+    M3Button metadataUpdateButton() {
         return metadataUpdateButton;
     }
 
     /// Returns the application update check button.
     ///
     /// @return application update check button.
-    Button applicationUpdateButton() {
+    M3Button applicationUpdateButton() {
         return applicationUpdateButton;
     }
 
@@ -283,7 +279,7 @@ final class SettingsDialog {
     /// @param status normal operation status.
     /// @param error failure details shown instead of the normal status.
     /// @return compact operation controls and feedback.
-    private static VBox createOperationContent(Button button, MFXProgressBar progress, Label status, Label error) {
+    private static VBox createOperationContent(M3Button button, M3ProgressBar progress, Label status, Label error) {
         button.setMinWidth(Region.USE_PREF_SIZE);
         HBox actions = new HBox(12, button, progress);
         actions.setAlignment(Pos.CENTER_LEFT);
@@ -310,8 +306,8 @@ final class SettingsDialog {
     /// Creates a compact progress bar whose layout space is retained while hidden.
     ///
     /// @return initially hidden indeterminate progress bar.
-    private static MFXProgressBar createProgressBar() {
-        MFXProgressBar progress = new MFXProgressBar(ProgressBar.INDETERMINATE_PROGRESS);
+    private static M3ProgressBar createProgressBar() {
+        M3ProgressBar progress = new M3ProgressBar(M3ProgressBar.INDETERMINATE_PROGRESS);
         progress.setMinWidth(80);
         progress.setPrefWidth(100);
         progress.setMaxWidth(100);
@@ -384,44 +380,13 @@ final class SettingsDialog {
     ///
     /// @param locale initially selected locale.
     /// @return language selector.
-    private static MFXComboBox<LanguageOption> createLanguageSelector(Locale locale) {
-        MFXComboBox<LanguageOption> selector = new MFXComboBox<>(
-                FXCollections.observableArrayList(LANGUAGE_OPTIONS));
-        selector.setAllowEdit(false);
-        selector.setRowsCount(LANGUAGE_OPTIONS.size());
+    private static M3ComboBox<LanguageOption> createLanguageSelector(Locale locale) {
+        M3ComboBox<LanguageOption> selector = new M3ComboBox<>();
+        selector.getItems().setAll(LANGUAGE_OPTIONS);
         selector.setPrefWidth(220);
-        selector.setConverter(new StringConverter<>() {
-            /// Converts a language option to localized display text.
-            ///
-            /// @param option language option.
-            /// @return localized display text.
-            @Override
-            public String toString(@Nullable LanguageOption option) {
-                return languageLabel(option);
-            }
-
-            /// Converts localized display text back to a language option.
-            ///
-            /// @param text localized display text.
-            /// @return matching language option, or null when no option matches.
-            @Override
-            public @Nullable LanguageOption fromString(@Nullable String text) {
-                if (text == null) {
-                    return null;
-                }
-                for (LanguageOption option : LANGUAGE_OPTIONS) {
-                    if (languageLabel(option).equals(text)) {
-                        return option;
-                    }
-                }
-                return null;
-            }
-        });
+        selector.setConverter(SettingsDialog::languageLabel);
         selector.getStyleClass().add("settings-language-selector");
-
-        LanguageOption selected = languageOption(locale);
-        selector.selectItem(selected);
-        selector.setText(languageLabel(selected));
+        selector.setValue(languageOption(locale));
         return selector;
     }
 
@@ -429,42 +394,13 @@ final class SettingsDialog {
     ///
     /// @param selected initially selected channel.
     /// @return channel selector.
-    private static MFXComboBox<UpdateChannel> createUpdateChannelSelector(UpdateChannel selected) {
-        MFXComboBox<UpdateChannel> selector = new MFXComboBox<>(
-                FXCollections.observableArrayList(UpdateChannel.values()));
-        selector.setAllowEdit(false);
-        selector.setRowsCount(UpdateChannel.values().length);
+    private static M3ComboBox<UpdateChannel> createUpdateChannelSelector(UpdateChannel selected) {
+        M3ComboBox<UpdateChannel> selector = new M3ComboBox<>();
+        selector.getItems().setAll(UpdateChannel.values());
         selector.setPrefWidth(220);
-        selector.setConverter(new StringConverter<>() {
-            /// Converts a channel to localized display text.
-            ///
-            /// @param channel update channel.
-            /// @return localized display text.
-            @Override
-            public String toString(@Nullable UpdateChannel channel) {
-                return channel == null ? "" : updateChannelLabel(channel);
-            }
-
-            /// Converts localized display text back to a channel.
-            ///
-            /// @param text localized display text.
-            /// @return matching channel, or null.
-            @Override
-            public @Nullable UpdateChannel fromString(@Nullable String text) {
-                if (text == null) {
-                    return null;
-                }
-                for (UpdateChannel channel : UpdateChannel.values()) {
-                    if (updateChannelLabel(channel).equals(text)) {
-                        return channel;
-                    }
-                }
-                return null;
-            }
-        });
+        selector.setConverter(SettingsDialog::updateChannelLabel);
         selector.getStyleClass().add("settings-language-selector");
-        selector.selectItem(selected);
-        selector.setText(updateChannelLabel(selected));
+        selector.setValue(selected);
         return selector;
     }
 
@@ -472,8 +408,8 @@ final class SettingsDialog {
     ///
     /// @param channel update channel.
     /// @return localized label.
-    private static String updateChannelLabel(UpdateChannel channel) {
-        return Messages.get("gui.settings.updateChannel." + channel.token());
+    private static String updateChannelLabel(@Nullable UpdateChannel channel) {
+        return channel == null ? "" : Messages.get("gui.settings.updateChannel." + channel.token());
     }
 
     /// Selects the supported language option for a locale.
