@@ -109,6 +109,31 @@ public final class LocalFlashServiceTest {
         assertArrayEquals(new byte[]{1, 2, 3}, Files.readAllBytes(targetPath));
     }
 
+    /// Only explicit local sources are screened for packed content before device preparation.
+    @Test
+    public void rejectsPackedLocalSourceButNotCatalogArtifact(@TempDir Path directory) throws IOException {
+        Path source = Files.write(directory.resolve("renamed.img"), new byte[]{'P', 'K', 3, 4});
+        BlockDevice device = target(directory.resolve("target.raw"), 1024, false, false);
+        AlwaysPreparingBlockDevicePreparer preparer = new AlwaysPreparingBlockDevicePreparer();
+        CapturingDdImageWriter writer = new CapturingDdImageWriter(true);
+        LocalFlashService service = new LocalFlashService(
+                new FixedImageCatalogService(source), new CapturingFastbootService(), preparer, writer);
+
+        OperationResult local = service.flash(new FlashRequest(null, source, device, true), NO_PROGRESS);
+        assertFalse(local.success());
+        assertEquals(source + " is compressed or archived. Extract the disk image before writing it to a device.",
+                local.message());
+        assertEquals(0, preparer.calls);
+        assertTrue(writer.writeCalls.isEmpty());
+        assertTrue(writer.verifyCalls.isEmpty());
+
+        ImageEntry image = imageEntry("dd-v1", Map.of("disk", "renamed.img"));
+        OperationResult catalog = service.flash(new FlashRequest(image, null, device, false), NO_PROGRESS);
+        assertTrue(catalog.success(), catalog.message());
+        assertEquals(1, preparer.calls);
+        assertEquals(1, writer.writeCalls.size());
+    }
+
     /// Writes a local image through an injected dd image writer.
     ///
     /// @param temporaryDirectory temporary test directory.

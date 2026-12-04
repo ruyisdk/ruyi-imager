@@ -17,6 +17,7 @@ import org.glavo.ruyi.imager.core.fastboot.ProcessFastbootService;
 import org.glavo.ruyi.imager.core.image.ImageCatalogService;
 import org.glavo.ruyi.imager.core.image.ImageComponent;
 import org.glavo.ruyi.imager.core.image.ImageEntry;
+import org.glavo.ruyi.imager.core.image.LocalImageMatcher;
 import org.glavo.ruyi.imager.core.SdkMessages;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -160,7 +161,7 @@ public final class LocalFlashService implements FlashService {
                 + request.verify());
         @Nullable Path localImage = request.localImage();
         if (localImage != null) {
-            return flashBlockImage(localImage, request.target(), request.verify(), reporter);
+            return flashBlockImage(localImage, request, reporter);
         }
 
         @Nullable ImageEntry image = request.image();
@@ -180,7 +181,7 @@ public final class LocalFlashService implements FlashService {
             Path materialized = images.downloadImage(image, reporter);
             @Unmodifiable Map<String, Path> partitions = resolvePartitionPaths(image, materialized);
             if (partitions.size() == 1 && request.target().blockDevice() != null) {
-                return flashBlockImage(partitions.values().iterator().next(), request.target(), request.verify(), reporter);
+                return flashBlockImage(partitions.values().iterator().next(), request, reporter);
             }
             return flashBlockPartitions(partitions, request.target(), request.verify(), reporter);
         }
@@ -197,17 +198,15 @@ public final class LocalFlashService implements FlashService {
     /// Writes one raw image to a block device target.
     ///
     /// @param source source image path.
-    /// @param target selected target.
-    /// @param verify whether post-write verification should run.
+    /// @param request original flash request.
     /// @param reporter progress reporter.
     /// @return operation result.
     /// @throws IOException when files cannot be read or written.
     private OperationResult flashBlockImage(
             Path source,
-            FlashTarget target,
-            boolean verify,
+            FlashRequest request,
             ProgressReporter reporter) throws IOException {
-        @Nullable BlockDevice blockDevice = target.blockDevice();
+        @Nullable BlockDevice blockDevice = request.target().blockDevice();
         if (blockDevice == null) {
             LOGGER.warn("Block image flash requested without a block target.");
             return OperationResult.failure(SdkMessages.get("core.flash.blockTargetRequired"));
@@ -228,6 +227,9 @@ public final class LocalFlashService implements FlashService {
                     source, blockDevice.path(), validationError);
             return OperationResult.failure(validationError);
         }
+        if (request.localImage() != null && LocalImageMatcher.isPackedFile(source)) {
+            return OperationResult.failure(SdkMessages.get("core.flash.packedLocalImage", source));
+        }
         BlockDevice preparedBlockDevice = prepareBlockTarget(blockDevice, reporter);
 
         refreshedBlockDevice = refreshBlockTarget(preparedBlockDevice);
@@ -247,7 +249,7 @@ public final class LocalFlashService implements FlashService {
         return writeValidatedBlockImage(
                 source,
                 preparedBlockDevice,
-                verify,
+                request.verify(),
                 SdkMessages.get("core.flash.writing"),
                 SdkMessages.get("core.flash.verifying"),
                 reporter);

@@ -47,6 +47,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import org.glavo.ruyi.imager.core.AppDirectories;
 import org.glavo.ruyi.imager.core.AppServices;
 import org.glavo.ruyi.imager.core.OperationResult;
@@ -66,6 +67,7 @@ import org.glavo.ruyi.imager.core.image.ImageCatalog;
 import org.glavo.ruyi.imager.core.image.ImageCatalogService;
 import org.glavo.ruyi.imager.core.image.ImageEntry;
 import org.glavo.ruyi.imager.core.image.ImageTarget;
+import org.glavo.ruyi.imager.core.image.RuyiDistfile;
 import org.glavo.ruyi.imager.core.repo.RepositoryService;
 import org.glavo.ruyi.imager.i18n.Messages;
 import org.glavo.ruyi.imager.update.BuildInfo;
@@ -89,9 +91,11 @@ import java.io.IOException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -110,6 +114,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -123,6 +128,124 @@ import static org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES;
 /// Smoke tests for JavaFX controls used by the main window selection flows.
 @NotNullByDefault
 public final class MainWindowJavaFxSmokeTest {
+    /// A renamed archive is either prepared by checksum or reported as packed, never offered for raw writing.
+    @ParameterizedTest(name = "Identify local archive: checksum matches = {0}")
+    @ValueSource(booleans = {true, false})
+    public void identifiesLocalArchiveByChecksum(boolean matches, @TempDir Path directory) throws Exception {
+        Path source = directory.resolve("renamed.img");
+        try (var gzip = new GZIPOutputStream(Files.newOutputStream(source))) {
+            gzip.write(42);
+        }
+        String checksum = matches
+                ? HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(source)))
+                : "0".repeat(64);
+        var file = new RuyiDistfile("catalog.img.gz", List.of(), Files.size(source), Map.of("sha256", checksum),
+                false, false, null, 0, List.of(), null);
+        var image = new ImageEntry("test", "board-image", "board", "1.0", null, "board-image/board(1.0)",
+                "Test image", "Test", "board", "generic", "dd-v1", Map.of("disk", "catalog.img"),
+                List.of(file), StrategySupport.SUPPORTED);
+        AtomicInteger preparations = new AtomicInteger();
+        AtomicInteger downloads = new AtomicInteger();
+        ImageCatalogService catalog = new ImageCatalogService() {
+            /// Supplies a single candidate to the background identification task.
+            @Override
+            public ImageCatalog listImages() {
+                assertFalse(Platform.isFxApplicationThread());
+                return new ImageCatalog(List.of(image));
+            }
+
+            /// Accepts only local preparation of the identified file.
+            @Override
+            public @Unmodifiable List<RuyiDistfile> prepareLocalImage(
+                    ImageEntry selected, List<Path> sources, boolean allowDownload, ProgressReporter reporter) {
+                assertFalse(Platform.isFxApplicationThread());
+                assertSame(image, selected);
+                assertEquals(List.of(source), sources);
+                assertFalse(allowDownload);
+                preparations.incrementAndGet();
+                return List.of();
+            }
+
+            /// Records unexpected downloads without contacting a server.
+            @Override
+            public Path downloadImage(ImageEntry selected, ProgressReporter reporter) throws IOException {
+                downloads.incrementAndGet();
+                throw new IOException("Unexpected image download.");
+            }
+        };
+        MainWindow window = runOnJavaFxThread(() -> new MainWindow(testServices(directory, catalog)));
+        Stage owner = runOnJavaFxThread(() -> {
+            Stage stage = new Stage();
+            stage.setOpacity(0);
+            stage.setScene(new Scene(window.root()));
+            stage.show();
+            return stage;
+        });
+        try {
+            var stateType = MainWindow.class.getDeclaredField("state").getType();
+            var state = stateType.getDeclaredConstructor(ImageEntry.class, Path.class, FlashTarget.class, boolean.class);
+            state.setAccessible(true);
+            Object previous = state.newInstance(null, directory.resolve("old.img"),
+                    FlashTarget.blockDevice(blockDevice("old", directory.resolve("target"))), false);
+            runOnJavaFxThread(() -> {
+                setWindowField(window, "state", previous);
+                var identify = MainWindow.class.getDeclaredMethod("identifyLocalImage", Path.class);
+                identify.setAccessible(true);
+                identify.invoke(window, source);
+                return null;
+            });
+
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(FX_TIMEOUT_SECONDS);
+            while (!runOnJavaFxThread(() -> {
+                @Nullable Stage dialog = ownedDialog(owner);
+                if (dialog != null) {
+                    try {
+                        assertFalse(matches, "A unique checksum match must not open a dialog: " + dialog.getTitle());
+                        Scene scene = dialog.getScene();
+                        assertNotNull(scene.lookup(".material-info-dialog"));
+                        assertEquals(Messages.get("core.flash.packedLocalImage", source.getFileName()),
+                                assertInstanceOf(Label.class, scene.lookup(".dialog-message")).getText());
+                        assertEquals(List.of(Messages.get("gui.dialog.ok")), scene.getRoot().lookupAll(".dialog-button")
+                                .stream().map(Button.class::cast).map(Button::getText).toList());
+                    } finally {
+                        dialog.close();
+                    }
+                    return true;
+                }
+                if (windowBusy(window).get()) {
+                    return false;
+                }
+                assertTrue(matches, "An unmatched archive must show an informational dialog");
+                return true;
+            })) {
+                assertTrue(System.nanoTime() < deadline, "Local identification did not finish");
+                Thread.sleep(20L);
+            }
+            runOnJavaFxThread(() -> {
+                assertEquals(matches ? state.newInstance(image, null, null, true) : previous, windowField(window, "state"));
+                return null;
+            });
+            assertEquals(matches ? 1 : 0, preparations.get());
+            assertEquals(0, downloads.get());
+        } finally {
+            runOnJavaFxThread(() -> {
+                @Nullable Stage dialog = ownedDialog(owner);
+                if (dialog != null) {
+                    dialog.close();
+                }
+                window.shutdown();
+                owner.hide();
+                return null;
+            });
+        }
+    }
+
+    /// Returns a showing dialog belonging to the test window, including during a nested event loop.
+    private static @Nullable Stage ownedDialog(Stage owner) {
+        return Window.getWindows().stream().filter(Stage.class::isInstance).map(Stage.class::cast)
+                .filter(stage -> stage.getOwner() == owner).findFirst().orElse(null);
+    }
+
     /// Cancelling local preparation leaves the existing selection intact and restores controls.
     @Test
     public void cancelsLocalPreparationWithoutChangingSelection(@TempDir Path directory) throws Exception {
@@ -2672,11 +2795,16 @@ public final class MainWindowJavaFxSmokeTest {
     /// @param directory temporary application directory.
     /// @return test service graph.
     private static AppServices testServices(Path directory) {
+        return testServices(directory, new EmptyImageCatalogService());
+    }
+
+    /// Creates isolated services using the supplied catalog and no physical devices.
+    private static AppServices testServices(Path directory, ImageCatalogService catalog) {
         AppDirectories directories = new AppDirectories(directory.resolve("config"), directory.resolve("cache"));
         return new AppServices(
                 directories,
                 new EmptyRepositoryService(),
-                new EmptyImageCatalogService(),
+                catalog,
                 new EmptyBlockDeviceService(),
                 new EmptyFastbootService(),
                 new NoOpFlashService());
