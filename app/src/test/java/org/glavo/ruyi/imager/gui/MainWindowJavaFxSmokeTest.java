@@ -1530,10 +1530,16 @@ public final class MainWindowJavaFxSmokeTest {
                 var next = (Button) windowField(window, "storageButton");
                 assertAbove(catalog, local);
                 assertTrue(next.isDisabled());
+                double nextX = next.localToScene(next.getLayoutBounds()).getMinX();
                 var list = (ListView<?>) windowField(window, "catalogList");
                 list.getSelectionModel().selectFirst();
                 assertFalse(next.isDisabled());
                 assertTrue(download.isManaged());
+                window.root().layout();
+                var downloadBounds = download.localToScene(download.getLayoutBounds());
+                assertEquals(nextX, next.localToScene(next.getLayoutBounds()).getMinX(), 0.5);
+                assertEquals(8, nextX - downloadBounds.getMaxX(), 0.5);
+                assertTrue(local.localToScene(local.getLayoutBounds()).getMaxX() < downloadBounds.getMinX());
                 assertTrue(((Node) windowField(window, "imagePage")).isVisible());
                 assertFalse(((Node) windowField(window, "targetPage")).isVisible());
                 list.getSelectionModel().clearSelection();

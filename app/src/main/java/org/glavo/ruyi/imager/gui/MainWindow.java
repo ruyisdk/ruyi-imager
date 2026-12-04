@@ -763,14 +763,17 @@ public final class MainWindow {
         return scroll;
     }
 
-    /// Places the forward action at the trailing edge.
-    private static HBox wizardActions(Node... actions) {
+    /// Keeps the optional leading action on the left and groups the remaining actions on the right.
+    private static HBox wizardActions(@Nullable Node leading, Node... trailing) {
         HBox bar = new HBox(8);
         bar.setAlignment(Pos.CENTER_LEFT);
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        bar.getChildren().addAll(actions);
-        bar.getChildren().add(actions.length - 1, spacer);
+        if (leading != null) {
+            bar.getChildren().add(leading);
+        }
+        bar.getChildren().add(spacer);
+        bar.getChildren().addAll(trailing);
         return bar;
     }
 
@@ -2287,7 +2290,7 @@ public final class MainWindow {
         Button again = localizedButton("gui.wizard.newWrite");
         again.getStyleClass().add("header-button");
         again.setOnAction(_ -> goToStep(WizardStep.IMAGE));
-        reviewPage.getChildren().setAll(title, wizardPageScroll(new VBox(message)), wizardActions(again));
+        reviewPage.getChildren().setAll(title, wizardPageScroll(new VBox(message)), wizardActions(null, again));
         state = state.withTarget(null);
         deviceSurface.getChildren().clear();
         refreshState();
