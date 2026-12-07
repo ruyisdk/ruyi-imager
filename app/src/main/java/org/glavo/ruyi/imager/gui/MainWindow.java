@@ -45,10 +45,12 @@ import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.DragEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.ColumnConstraints;
@@ -556,6 +558,20 @@ public final class MainWindow {
         pane.setTop(createHeader());
         pane.setCenter(createWorkflowScrollPane());
         pane.setBottom(createStatusBar());
+        pane.addEventFilter(DragEvent.DRAG_OVER, event -> {
+            var board = event.getDragboard();
+            if (!busy.get() && !closing && board.hasFiles() && board.getFiles().size() == 1) {
+                event.acceptTransferModes(TransferMode.COPY);
+                event.consume();
+            }
+        });
+        pane.addEventFilter(DragEvent.DRAG_DROPPED, event -> {
+            var board = event.getDragboard();
+            if (board.hasFiles()) {
+                event.setDropCompleted(importDroppedFiles(board.getFiles()));
+                event.consume();
+            }
+        });
         return pane;
     }
 
@@ -1789,8 +1805,21 @@ public final class MainWindow {
             return;
         }
 
-        Path selectedPath = selected.toPath();
-        identifyLocalImage(selectedPath);
+        identifyLocalImage(selected.toPath());
+    }
+
+    /// Accepts one regular file while idle and starts the same identification used by the file chooser.
+    boolean importDroppedFiles(List<File> files) {
+        if (busy.get() || closing || files.size() != 1) {
+            return false;
+        }
+        Path source = files.getFirst().toPath();
+        if (!Files.isRegularFile(source)) {
+            return false;
+        }
+        goToStep(WizardStep.IMAGE);
+        identifyLocalImage(source);
+        return true;
     }
 
     /// Identifies a file using the local catalog only; no device is accessed.

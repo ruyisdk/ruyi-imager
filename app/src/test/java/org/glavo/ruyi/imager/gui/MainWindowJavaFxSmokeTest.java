@@ -128,10 +128,10 @@ import static org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES;
 /// Smoke tests for JavaFX controls used by the main window selection flows.
 @NotNullByDefault
 public final class MainWindowJavaFxSmokeTest {
-    /// A renamed archive is either prepared by checksum or reported as packed, never offered for raw writing.
-    @ParameterizedTest(name = "Identify local archive: checksum matches = {0}")
+    /// Dropping a renamed archive prepares its matching recipe or reports it as packed without offering a raw write.
+    @ParameterizedTest(name = "Drop local archive: checksum matches = {0}")
     @ValueSource(booleans = {true, false})
-    public void identifiesLocalArchiveByChecksum(boolean matches, @TempDir Path directory) throws Exception {
+    public void identifiesDroppedArchiveByChecksum(boolean matches, @TempDir Path directory) throws Exception {
         Path source = directory.resolve("renamed.img");
         try (var gzip = new GZIPOutputStream(Files.newOutputStream(source))) {
             gzip.write(42);
@@ -189,9 +189,12 @@ public final class MainWindowJavaFxSmokeTest {
                     FlashTarget.blockDevice(blockDevice("old", directory.resolve("target"))), false);
             runOnJavaFxThread(() -> {
                 setWindowField(window, "state", previous);
-                var identify = MainWindow.class.getDeclaredMethod("identifyLocalImage", Path.class);
-                identify.setAccessible(true);
-                identify.invoke(window, source);
+                assertFalse(window.importDroppedFiles(List.of(directory.toFile())));
+                assertFalse(window.importDroppedFiles(List.of(directory.resolve("missing.img").toFile())));
+                assertFalse(window.importDroppedFiles(List.of(source.toFile(), directory.toFile())));
+                assertFalse(windowBusy(window).get());
+                assertTrue(window.importDroppedFiles(List.of(source.toFile())));
+                assertFalse(window.importDroppedFiles(List.of(source.toFile())), "A second drop must not replace an active import");
                 return null;
             });
 
