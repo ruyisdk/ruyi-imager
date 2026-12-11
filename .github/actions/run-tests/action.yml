@@ -1,0 +1,54 @@
+name: Run tests
+description: Run Gradle and Rust verification and retain diagnostics for failed tests.
+inputs:
+  platform:
+    description: Release matrix target
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Run Gradle verification
+      shell: bash
+      run: |
+        set -eo pipefail
+        mkdir -p build/test-diagnostics
+        touch build/test-diagnostics/started
+        ./gradlew check --console=plain 2>&1 | tee build/test-diagnostics/gradle.log
+
+    - name: Run Rust tests
+      shell: bash
+      env:
+        RUST_BACKTRACE: "1"
+      run: |
+        set -eo pipefail
+        for crate in dd-flasher launcher; do
+          cargo test --locked --manifest-path "$crate/Cargo.toml" --all-targets 2>&1 | tee "build/test-diagnostics/$crate.log"
+        done
+
+    - name: Collect macOS crash reports
+      if: failure() && runner.os == 'macOS'
+      shell: bash
+      run: |
+        dest=build/test-diagnostics/macos
+        mkdir -p "$dest"
+        for dir in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
+          if [[ -d "$dir" ]]; then
+            find "$dir" -type f -newer build/test-diagnostics/started \
+              \( -iname 'java[-_]*' -o -iname 'dd[-_]flasher*' -o -iname 'ruyi[-_]imager*' \) \
+              \( -name '*.ips' -o -name '*.crash' \) -exec cp {} "$dest/" \;
+          fi
+        done
+
+    - name: Upload test diagnostics
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: test-diagnostics-${{ inputs.platform }}-${{ github.run_attempt }}
+        retention-days: 7
+        if-no-files-found: warn
+        path: |
+          build/test-diagnostics/*.log
+          build/test-diagnostics/macos/
+          */build/hs_err_pid*.log
+          */build/test-results/test/TEST-*.xml
+          */build/reports/tests/test/

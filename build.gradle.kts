@@ -75,6 +75,10 @@ subprojects {
         tasks.withType<Test>() {
             useJUnitPlatform()
             timeout.set(Duration.ofMinutes(10))
+            if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true") {
+                testLogging.events("started", "failed", "skipped")
+                jvmArgs("-XX:ErrorFile=${layout.buildDirectory.file("hs_err_pid%p.log").get().asFile.absolutePath}")
+            }
             val testTmpDir = layout.buildDirectory.dir("tmp/test-tmp")
             systemProperty("java.io.tmpdir", testTmpDir.get().asFile.absolutePath)
             doFirst {
