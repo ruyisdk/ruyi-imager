@@ -53,6 +53,7 @@ public final class SdkMessages {
             Map.entry("core.flash.targetChanged", "Selected target device changed or is no longer available: {0}"),
             Map.entry("core.flash.localImageMissing", "Local image does not exist: {0}"),
             Map.entry("core.flash.emptyImage", "Refusing to write an empty image: {0}"),
+            Map.entry("core.flash.packedLocalImage", "{0} is compressed or archived. Extract the disk image before writing it to a device."),
             Map.entry("core.flash.noSource", "No image source was selected."),
             Map.entry("core.flash.oneTarget", "dd-v1 image requires exactly one partition mapping in this flow."),
             Map.entry("core.flash.partitionTargetsRequired", "This dd-v1 image has multiple partition mappings; specify one block target per partition. Required partitions: {0}"),

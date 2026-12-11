@@ -45,10 +45,12 @@ import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.DragEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.ColumnConstraints;
@@ -556,6 +558,20 @@ public final class MainWindow {
         pane.setTop(createHeader());
         pane.setCenter(createWorkflowScrollPane());
         pane.setBottom(createStatusBar());
+        pane.addEventFilter(DragEvent.DRAG_OVER, event -> {
+            var board = event.getDragboard();
+            if (!busy.get() && !closing && board.hasFiles() && board.getFiles().size() == 1) {
+                event.acceptTransferModes(TransferMode.COPY);
+                event.consume();
+            }
+        });
+        pane.addEventFilter(DragEvent.DRAG_DROPPED, event -> {
+            var board = event.getDragboard();
+            if (board.hasFiles()) {
+                event.setDropCompleted(importDroppedFiles(board.getFiles()));
+                event.consume();
+            }
+        });
         return pane;
     }
 
@@ -1789,38 +1805,77 @@ public final class MainWindow {
             return;
         }
 
-        Path selectedPath = selected.toPath();
-        identifyLocalImage(selectedPath);
+        identifyLocalImage(selected.toPath());
+    }
+
+    /// Accepts one regular file while idle and starts the same identification used by the file chooser.
+    boolean importDroppedFiles(List<File> files) {
+        if (busy.get() || closing || files.size() != 1) {
+            return false;
+        }
+        Path source = files.getFirst().toPath();
+        if (!Files.isRegularFile(source)) {
+            return false;
+        }
+        goToStep(WizardStep.IMAGE);
+        identifyLocalImage(source);
+        return true;
     }
 
     /// Identifies a file using the local catalog only; no device is accessed.
     private void identifyLocalImage(Path source) {
-        Task<List<LocalImageMatch>> task = new Task<>() {
-            /// Reads the file once against a fixed local catalog snapshot.
+        Task<LocalImageIdentification> task = new Task<>() {
+            /// Checks the header for packed data only when no catalog recipe matches.
             @Override
-            protected List<LocalImageMatch> call() throws Exception {
+            protected LocalImageIdentification call() throws Exception {
                 updateMessage(Messages.get("gui.local.identifying"));
                 @Nullable ImageCatalog snapshot = localCatalog;
-                return LocalImageMatcher.match(source, snapshot != null ? snapshot : services.images().listImages(), event -> {
+                ImageCatalog catalog = snapshot != null ? snapshot : services.images().listImages();
+                var matches = LocalImageMatcher.match(source, catalog, event -> {
                     updateMessage(event.message());
                     updateProgress(event.currentBytes() == null ? 0 : event.currentBytes(),
                             event.totalBytes() == null || event.totalBytes() <= 0 ? -1 : event.totalBytes());
                 });
+                return new LocalImageIdentification(matches, matches.isEmpty() && LocalImageMatcher.isPackedFile(source));
             }
         };
-        startLocalImageTask(task, matches -> showLocalImageMatches(source, matches));
+        startLocalImageTask(task, result -> showLocalImageMatches(source, result));
     }
 
-    /// Requires explicit selection of a catalog candidate or an unrecognized raw file.
-    private void showLocalImageMatches(Path source, List<LocalImageMatch> matches) {
+    /// Local identification result before any image is prepared or device is selected.
+    /// @param matches catalog entries matching the source by checksum.
+    /// @param unmatchedArchive whether the unmatched source must be extracted before raw writing.
+    @NotNullByDefault
+    private record LocalImageIdentification(@Unmodifiable List<LocalImageMatch> matches, boolean unmatchedArchive) {
+    }
+
+    /// Prepares unambiguous matches, asking the user only to resolve ambiguity or authorize raw writing.
+    private void showLocalImageMatches(Path source, LocalImageIdentification result) {
+        var matches = result.matches();
         if (matches.isEmpty()) {
-            if (showConfirmationDialog(Messages.get("gui.local.unrecognized"), Messages.get("gui.local.unrecognized"),
+            if (result.unmatchedArchive()) {
+                showInfo(Messages.get("gui.local.unrecognized"),
+                        Messages.get("core.flash.packedLocalImage", source.getFileName()));
+            } else if (showConfirmationDialog(Messages.get("gui.local.unrecognized"), Messages.get("gui.local.unrecognized"),
                     messageContent(Messages.get("gui.local.rawWarning", source.getFileName())),
                     "gui.local.rawWrite", "material-warning-dialog", null, null)) {
                 selectRawLocalImage(source);
             }
             return;
         }
+        @Nullable ImageEntry image = matches.size() == 1 ? matches.getFirst().image() : chooseLocalImageMatch(matches);
+        if (image == null) {
+            return;
+        }
+        if (!catalogImageFlashable(image)) {
+            showInfo(Messages.get("gui.dialog.imageError"), Messages.get("gui.image.support.writerUnsupported"));
+            return;
+        }
+        prepareLocalImage(image, List.of(source), false);
+    }
+
+    /// Returns the user's choice among matching catalog entries, or null on cancellation.
+    private @Nullable ImageEntry chooseLocalImageMatch(List<LocalImageMatch> matches) {
         ListView<LocalImageMatch> list = selectionListView();
         Node candidates = searchableSelectionContent(Messages.get("gui.local.chooseCandidate"), list, matches,
                 (match, query) -> (match.image().displayName() + " " + match.image().atom())
@@ -1843,14 +1898,9 @@ public final class MainWindow {
             }
         });
         if (!showSearchableSelectionDialog(Messages.get("gui.local.chooseCandidate"), candidates, list, selectionCanConfirm(list))) {
-            return;
+            return null;
         }
-        ImageEntry image = list.getSelectionModel().getSelectedItem().image();
-        if (!catalogImageFlashable(image)) {
-            showInfo(Messages.get("gui.dialog.imageError"), Messages.get("gui.image.support.writerUnsupported"));
-            return;
-        }
-        prepareLocalImage(image, List.of(source), false);
+        return list.getSelectionModel().getSelectedItem().image();
     }
 
     /// Stores an explicitly requested raw write and clears any previously selected device.
