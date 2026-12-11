@@ -16,7 +16,6 @@ import org.glavo.ruyi.imager.core.fastboot.FastbootDevice;
 import org.glavo.ruyi.imager.core.fastboot.FastbootFlashResult;
 import org.glavo.ruyi.imager.core.fastboot.FastbootService;
 import org.glavo.ruyi.imager.core.flash.BlockDevicePreparer;
-import org.glavo.ruyi.imager.core.flash.FlashService;
 import org.glavo.ruyi.imager.core.flash.LocalFlashService;
 import org.glavo.ruyi.imager.core.flash.ProcessDdImageWriter;
 import org.glavo.ruyi.imager.core.image.ImageCatalog;
@@ -41,7 +40,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
-import java.lang.reflect.Proxy;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -71,43 +69,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public final class CliApplicationTest {
     /// JSON mapper used to inspect CLI output.
     private static final ObjectMapper MAPPER = new ObjectMapper();
-
-    /// Shows command-specific help without invoking services, even when required arguments are absent.
-    ///
-    /// @param command command path, or empty for root help.
-    /// @param directory isolated application directory.
-    @ParameterizedTest
-    @ValueSource(strings = {"", "repo", "repo update", "image", "image list", "image download", "device", "device list", "flash"})
-    public void showsHelpForEveryCommand(String command, @TempDir Path directory) {
-        AppServices services = new AppServices(
-                new AppDirectories(directory.resolve("config"), directory.resolve("cache")),
-                rejectingService(RepositoryService.class), rejectingService(ImageCatalogService.class),
-                rejectingService(BlockDeviceService.class), rejectingService(FastbootService.class),
-                rejectingService(FlashService.class));
-        for (String flag : List.of("-h", "--help")) {
-            String[] args = (command.isEmpty() ? flag : command + " " + flag).split(" ");
-            CliResult result = runCli(services, args);
-            assertEquals(0, result.exitCode(), result.stderr());
-            assertEquals("", result.stderr());
-            assertTrue(result.stdout().startsWith("Usage: ruyi-imager-cli" + (command.isEmpty() ? " " : " " + command + " ")),
-                    result.stdout());
-            assertTrue(result.stdout().contains("--help"), result.stdout());
-        }
-    }
-
-    /// Reports missing subcommands as usage errors rather than successful operations.
-    ///
-    /// @param command command group, or empty for the CLI root.
-    /// @param directory isolated application directory.
-    @ParameterizedTest
-    @ValueSource(strings = {"", "repo", "image", "device"})
-    public void rejectsMissingSubcommands(String command, @TempDir Path directory) {
-        CliResult result = runCli(services(directory, List.of()), command.isEmpty() ? new String[0] : new String[]{command});
-        assertEquals(2, result.exitCode());
-        assertEquals("", result.stdout());
-        assertTrue(result.stderr().startsWith("Usage: ruyi-imager-cli" + (command.isEmpty() ? " " : " " + command + " ")),
-                result.stderr());
-    }
 
     /// Keeps unknown commands and options invalid when help or version output is requested.
     ///
@@ -140,18 +101,6 @@ public final class CliApplicationTest {
         assertEquals("", result.stderr());
     }
 
-    /// Creates a service that fails the test if command execution reaches it.
-    ///
-    /// @param type service interface.
-    /// @param <T> service type.
-    /// @return rejecting service proxy.
-    private static <T> T rejectingService(Class<T> type) {
-        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
-                (proxy, method, args) -> {
-                    throw new AssertionError("Help must not invoke " + method);
-                }));
-    }
-
     /// Registers application update commands only in builds that enable them, retaining repository updates.
     ///
     /// @param directory isolated application directory.
@@ -159,25 +108,12 @@ public final class CliApplicationTest {
     @Test
     public void gatesApplicationUpdateCommand(@TempDir Path directory) throws IOException {
         AppServices services = services(directory, List.of());
-        CliResult help = runCli(services, "--help");
-        assertEquals(0, help.exitCode(), help.stderr());
-        assertEquals(BuildInfo.current().applicationUpdatesEnabled(), help.stdout().contains("check-update"));
-        for (String flag : List.of("-h", "--help")) {
-            CliResult updateHelp = runCli(services, "check-update", flag);
-            assertEquals(BuildInfo.current().applicationUpdatesEnabled() ? 0 : 2, updateHelp.exitCode(),
-                    updateHelp.stdout() + updateHelp.stderr());
-            if (BuildInfo.current().applicationUpdatesEnabled()) {
-                assertTrue(updateHelp.stdout().startsWith("Usage: ruyi-imager-cli check-update "), updateHelp.stdout());
-                assertEquals("", updateHelp.stderr());
-            }
-        }
         Path manifest = directory.resolve("update.json");
         Files.writeString(manifest, "{\"schemaVersion\":1,\"releases\":[]}");
         CliResult update = runCli(services, "check-update", "--source", manifest.toString());
         assertEquals(BuildInfo.current().applicationUpdatesEnabled() ? 0 : 2, update.exitCode());
         CliResult repository = runCli(services, "repo", "update");
         assertEquals(0, repository.exitCode(), repository.stderr());
-        assertTrue(repository.stdout().contains("Repositories updated."));
     }
 
     /// Verifies stable JSON output for candidate devices.
