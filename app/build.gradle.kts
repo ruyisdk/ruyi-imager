@@ -538,6 +538,10 @@ tasks.named("distTar") {
 
 tasks.test {
     jvmArgs("--enable-native-access=ALL-UNNAMED,javafx.graphics")
+    if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true" && javafxRuntimePlatform() == "mac") {
+        // Exercise native dialogs without relying on the Intel runner's virtual GPU.
+        systemProperty("prism.order", "sw")
+    }
     dependsOn(":dd-flasher:cargoBuild")
     systemProperty("ruyi.imager.test.ddFlasher.executable", testDDFlasherExecutable.get().asFile.absolutePath)
     if (!javafxRuntimeAvailable) {

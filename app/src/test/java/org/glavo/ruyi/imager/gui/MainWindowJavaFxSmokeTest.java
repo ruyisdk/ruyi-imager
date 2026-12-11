@@ -176,9 +176,10 @@ public final class MainWindowJavaFxSmokeTest {
         MainWindow window = runOnJavaFxThread(() -> new MainWindow(testServices(directory, catalog)));
         Stage owner = runOnJavaFxThread(() -> {
             Stage stage = new Stage();
-            stage.setOpacity(0);
             stage.setScene(new Scene(window.root()));
-            stage.show();
+            if (!matches) {
+                stage.show();
+            }
             return stage;
         });
         try {
