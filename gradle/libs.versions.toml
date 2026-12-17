@@ -2,7 +2,7 @@
 java = "25"
 annotations = "26.1.0"
 commons-codec = "1.23.0"
-jackson = "2.23.0"
+jackson = "2.23.1"
 javafx = "25.0.5.1"
 jgit = "8.0.0.202612020050-r"
 junit = "6.1.3"
