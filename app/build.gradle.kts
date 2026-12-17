@@ -1,7 +1,7 @@
 import de.undercouch.gradle.tasks.download.Download
 import org.glavo.ruyi.imager.gradle.CreateDeb
 import org.glavo.ruyi.imager.gradle.CreateJlinkRuntime
-import org.glavo.ruyi.imager.gradle.ExtractZipEntries
+import org.glavo.ruyi.imager.gradle.ExtractArchiveEntries
 import org.glavo.ruyi.imager.gradle.JlinkPackaging.debianVersion
 import org.glavo.ruyi.imager.gradle.JlinkPackaging.jlinkDebExecutablePath
 import org.glavo.ruyi.imager.gradle.JlinkPackaging.jlinkUnixExecutableArchivePath
@@ -56,6 +56,22 @@ enum class JlinkJdkArchiveType {
 }
 
 val fastbootPlatformToolsVersion = libs.versions.platform.tools.get()
+val androidToolsStaticVersion = libs.versions.android.tools.static.get()
+
+fun staticLinuxFastboot(arch: String, sha256: String, sizeBytes: Long): FastbootBundle {
+    val fileName = "android-tools-static-linux-standardlayout-$arch.tar.gz"
+    return FastbootBundle(
+        taskSuffix = platformTaskSuffix("linux-$arch"),
+        platformDirectory = "linux-$arch",
+        archiveFileName = "$androidToolsStaticVersion-$fileName",
+        url = "https://github.com/meator/android-tools-static/releases/download/$androidToolsStaticVersion/$fileName",
+        sha256 = sha256,
+        sizeBytes = sizeBytes,
+        archiveEntries = listOf("android-tools-static/fastboot"),
+        executableName = "fastboot",
+    )
+}
+
 val fastbootBundles = listOf(
     FastbootBundle(
         taskSuffix = "WindowsX8664",
@@ -91,6 +107,16 @@ val fastbootBundles = listOf(
         sizeBytes = 9_571_024L,
         archiveEntries = listOf("platform-tools/fastboot"),
         executableName = "fastboot",
+    ),
+    staticLinuxFastboot(
+        arch = "aarch64",
+        sha256 = "f9cebbcbc36c9ad8ab246dc7f0c67d537c571d6c55945a6bb193818e6ab068a2",
+        sizeBytes = 23_400_041L,
+    ),
+    staticLinuxFastboot(
+        arch = "riscv64",
+        sha256 = "8102f9699c4e414951c6e8c9a41b108b71ca26be351356d7444cdb4cd7eb61fc",
+        sizeBytes = 21_937_012L,
     ),
 )
 
@@ -316,7 +342,7 @@ val extractFastbootTasks = fastbootBundles.map { bundle ->
         expectedSizeBytes.set(configuredSizeBytes)
     }
 
-    tasks.register<ExtractZipEntries>("extract${bundle.taskSuffix}Fastboot") {
+    tasks.register<ExtractArchiveEntries>("extract${bundle.taskSuffix}Fastboot") {
         group = "distribution"
         description = "Extracts Android Platform Tools for ${bundle.platformDirectory}."
         dependsOn(verifyTask)
@@ -416,7 +442,7 @@ val extractJlinkJavafxJmods = if (jlinkJdkPlatform == "linux-riscv64") {
         expectedSizeBytes.set(linuxRiscv64JavafxSizeBytes)
     }
 
-    tasks.register<ExtractZipEntries>("extractJlinkJavafxJmods") {
+    tasks.register<ExtractArchiveEntries>("extractJlinkJavafxJmods") {
         group = "distribution"
         description = "Extracts OpenJFX JMODs for Linux RISC-V 64 jlink packaging."
         dependsOn(verifyJlinkJavafxJmods)

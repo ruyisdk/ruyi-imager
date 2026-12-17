@@ -126,10 +126,7 @@ public final class FastbootExecutableLocator {
             return new FastbootPlatform("windows-x86_64", "fastboot.exe", true);
         }
         if (normalizedOs.contains("linux")) {
-            if (!"x86_64".equals(arch)) {
-                return null;
-            }
-            return new FastbootPlatform("linux-x86_64", "fastboot", false);
+            return new FastbootPlatform("linux-" + arch, "fastboot", false);
         }
         return null;
     }

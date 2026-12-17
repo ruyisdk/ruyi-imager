@@ -5,7 +5,9 @@ package org.glavo.ruyi.imager.gradle;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
+import org.gradle.api.file.ArchiveOperations;
 import org.gradle.api.file.DirectoryProperty;
+import org.gradle.api.file.FileTree;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.MapProperty;
@@ -17,33 +19,33 @@ import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
+import javax.inject.Inject;
+import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
-/// Extracts selected ZIP entries into a generated output directory.
+/// Extracts selected ZIP or TAR.GZ entries into a generated output directory.
 @CacheableTask
 @NotNullByDefault
-public abstract class ExtractZipEntries extends DefaultTask {
-    /// Creates a selected ZIP entry extraction task.
-    public ExtractZipEntries() {
+public abstract class ExtractArchiveEntries extends DefaultTask {
+    /// Creates an extraction task with no executable outputs by default.
+    public ExtractArchiveEntries() {
         getExecutableFileNames().convention(List.of());
     }
 
-    /// Returns the source ZIP archive.
-    ///
-    /// @return source ZIP archive.
+    /// Provides Gradle's archive readers.
+    @Inject
+    protected abstract ArchiveOperations getArchives();
+
+    /// The file name determines the archive format.
     @InputFile
-    @PathSensitive(PathSensitivity.NONE)
+    @PathSensitive(PathSensitivity.NAME_ONLY)
     public abstract RegularFileProperty getArchiveFile();
 
     /// Returns the selected archive entries mapped to output file names.
@@ -69,31 +71,29 @@ public abstract class ExtractZipEntries extends DefaultTask {
     /// @throws IOException if the archive cannot be read or an output file cannot be written.
     @TaskAction
     public void run() throws IOException {
-        Path archiveFile = getArchiveFile().get().getAsFile().toPath();
+        File archiveFile = getArchiveFile().get().getAsFile();
         Path outputDirectory = getOutputDirectory().get().getAsFile().toPath();
         Map<String, String> entries = getEntries().get();
         validateEntries(entries);
 
         GeneratedDirectories.recreateDirectory(outputDirectory);
 
-        Set<String> extractedEntries = new HashSet<>();
-        try (InputStream fileInput = Files.newInputStream(archiveFile);
-             ZipInputStream zipInput = new ZipInputStream(fileInput)) {
-            ZipEntry entry;
-            while ((entry = zipInput.getNextEntry()) != null) {
-                String outputFileName = entries.get(entry.getName());
-                if (outputFileName != null && !entry.isDirectory()) {
-                    extractEntry(zipInput, outputDirectory.resolve(outputFileName));
-                    extractedEntries.add(entry.getName());
+        FileTree archive = archiveFile.getName().endsWith(".tar.gz")
+                ? getArchives().tarTree(archiveFile)
+                : getArchives().zipTree(archiveFile);
+        Set<String> missingEntries = new HashSet<>(entries.keySet());
+        archive.visit(entry -> {
+            @Nullable String outputFileName = entries.get(entry.getPath());
+            if (outputFileName != null && !entry.isDirectory()) {
+                if (!missingEntries.remove(entry.getPath())) {
+                    throw new GradleException("Duplicate archive entry: " + entry.getPath());
                 }
-                zipInput.closeEntry();
+                entry.copyTo(outputDirectory.resolve(outputFileName).toFile());
             }
-        }
+        });
 
-        if (!extractedEntries.containsAll(entries.keySet())) {
-            Set<String> missingEntries = new HashSet<>(entries.keySet());
-            missingEntries.removeAll(extractedEntries);
-            throw new GradleException("Missing ZIP entries in " + archiveFile.getFileName() + ": " + missingEntries);
+        if (!missingEntries.isEmpty()) {
+            throw new GradleException("Missing entries in " + archiveFile.getName() + ": " + missingEntries);
         }
 
         for (String fileName : getExecutableFileNames().get()) {
@@ -106,7 +106,7 @@ public abstract class ExtractZipEntries extends DefaultTask {
     /// @param entries archive entry to output file name mapping.
     private static void validateEntries(Map<String, String> entries) {
         if (entries.isEmpty()) {
-            throw new IllegalArgumentException("At least one ZIP entry must be configured");
+            throw new IllegalArgumentException("At least one archive entry must be configured");
         }
 
         for (Map.Entry<String, String> entry : entries.entrySet()) {
@@ -120,7 +120,7 @@ public abstract class ExtractZipEntries extends DefaultTask {
     /// @param name archive entry name.
     private static void validateArchiveEntryName(String name) {
         if (name.isBlank() || name.startsWith("/") || name.startsWith("\\") || name.contains("..")) {
-            throw new IllegalArgumentException("Invalid ZIP entry name: " + name);
+            throw new IllegalArgumentException("Invalid archive entry name: " + name);
         }
     }
 
@@ -130,25 +130,6 @@ public abstract class ExtractZipEntries extends DefaultTask {
     private static void validateOutputFileName(String name) {
         if (name.isBlank() || name.contains("/") || name.contains("\\") || name.contains("..")) {
             throw new IllegalArgumentException("Invalid output file name: " + name);
-        }
-    }
-
-    /// Extracts one ZIP entry.
-    ///
-    /// @param input ZIP input stream positioned at the selected entry content.
-    /// @param outputFile output file.
-    /// @throws IOException if the output file cannot be written.
-    private static void extractEntry(InputStream input, Path outputFile) throws IOException {
-        Files.createDirectories(outputFile.getParent());
-        byte[] buffer = new byte[1024 * 1024];
-        try (OutputStream output = Files.newOutputStream(outputFile)) {
-            while (true) {
-                int length = input.read(buffer);
-                if (length < 0) {
-                    break;
-                }
-                output.write(buffer, 0, length);
-            }
         }
     }
 }

@@ -19,6 +19,7 @@ wrapper-neo = "0.4.0"
 liberica = "25.0.5.1+5"
 riscv64-javafx = "25.0.4"
 platform-tools = "37.0.3"
+android-tools-static = "36.0.1"
 
 [libraries]
 annotations = { module = "org.jetbrains:annotations", version.ref = "annotations" }

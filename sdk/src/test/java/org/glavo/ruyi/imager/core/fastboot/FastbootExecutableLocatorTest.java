@@ -7,6 +7,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,26 +34,25 @@ public final class FastbootExecutableLocatorTest {
     /// Verifies unsupported architectures do not map to bundled binaries.
     @Test
     public void ignoresUnsupportedArchitectures() {
-        assertNull(FastbootExecutableLocator.platform("Linux", "aarch64"));
-        assertNull(FastbootExecutableLocator.platform("Linux", "riscv64"));
+        assertNull(FastbootExecutableLocator.platform("Linux", "armv7l"));
         assertNull(FastbootExecutableLocator.platform("Windows 11", "arm64"));
     }
 
-    /// Verifies bundled executable lookup under an application home.
-    ///
-    /// @param temporaryDirectory temporary test directory.
-    /// @throws Exception when fixture files cannot be written.
-    @Test
-    public void findsBundledExecutableInApplicationHome(@TempDir Path temporaryDirectory) throws Exception {
+    /// Linux uses its own bundled binary when present, otherwise the system fastboot.
+    @ParameterizedTest
+    @CsvSource({"amd64,linux-x86_64", "aarch64,linux-aarch64", "arm64,linux-aarch64",
+            "riscv64,linux-riscv64", "riscv64gc,linux-riscv64", "risc-v64,linux-riscv64"})
+    public void resolvesLinuxFastboot(String arch, String platform, @TempDir Path temporaryDirectory) throws Exception {
+        assertEquals("fastboot", FastbootExecutableLocator.resolve(temporaryDirectory, "Linux", arch));
         Path executable = temporaryDirectory
                 .resolve("tools")
                 .resolve("fastboot")
-                .resolve("linux-x86_64")
+                .resolve(platform)
                 .resolve("fastboot");
         Files.createDirectories(executable.getParent());
         Files.writeString(executable, "fastboot");
 
-        assertEquals(executable, FastbootExecutableLocator.bundledExecutable(temporaryDirectory, "Linux", "amd64"));
+        assertEquals(executable.toString(), FastbootExecutableLocator.resolve(temporaryDirectory, "Linux", arch));
     }
 
     /// Verifies macOS ARM64 resolves the packaged universal Darwin executable.
@@ -71,31 +72,6 @@ public final class FastbootExecutableLocatorTest {
         assertEquals(
                 executable,
                 FastbootExecutableLocator.bundledExecutable(temporaryDirectory, "Mac OS X", "arm64"));
-    }
-
-    /// Verifies missing bundled binaries fall back to PATH lookup.
-    ///
-    /// @param temporaryDirectory temporary test directory.
-    @Test
-    public void returnsNullWhenBundledExecutableIsMissing(@TempDir Path temporaryDirectory) {
-        assertNull(FastbootExecutableLocator.bundledExecutable(temporaryDirectory, "Linux", "amd64"));
-    }
-
-    /// Verifies Linux ARM64 ignores an unrecognized bundled path and falls back to `PATH`.
-    ///
-    /// @param temporaryDirectory temporary test directory.
-    /// @throws Exception when fixture files cannot be written.
-    @Test
-    public void fallsBackToPathForLinuxAarch64(@TempDir Path temporaryDirectory) throws Exception {
-        Path unsupportedExecutable = temporaryDirectory
-                .resolve("tools")
-                .resolve("fastboot")
-                .resolve("linux-aarch64")
-                .resolve("fastboot");
-        Files.createDirectories(unsupportedExecutable.getParent());
-        Files.writeString(unsupportedExecutable, "fastboot");
-
-        assertEquals("fastboot", FastbootExecutableLocator.resolve(temporaryDirectory, "Linux", "aarch64"));
     }
 
     /// Asserts one platform mapping.

@@ -163,8 +163,13 @@ jobs:
             linux-x86_64)
               test -x "${tools}/fastboot"
               ;;
-            linux-aarch64|linux-riscv64)
-              test ! -e "${image}/tools/fastboot"
+            linux-aarch64)
+              test -x "${tools}/fastboot"
+              readelf --file-header "${tools}/fastboot" | grep -Eq 'Machine:.*AArch64'
+              ;;
+            linux-riscv64)
+              test -x "${tools}/fastboot"
+              readelf --file-header "${tools}/fastboot" | grep -Eq 'Machine:.*RISC-V'
               ;;
             macos-x86_64|macos-aarch64)
               test -x "${tools}/fastboot"
