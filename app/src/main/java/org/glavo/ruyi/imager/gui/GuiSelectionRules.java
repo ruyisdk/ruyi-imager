@@ -3,6 +3,7 @@
 
 package org.glavo.ruyi.imager.gui;
 
+import org.glavo.ruyi.imager.BlockDeviceSelection;
 import org.glavo.ruyi.imager.core.ProvisionStrategies;
 import org.glavo.ruyi.imager.core.StrategySupport;
 import org.glavo.ruyi.imager.core.device.BlockDevice;
@@ -10,11 +11,9 @@ import org.glavo.ruyi.imager.core.flash.FlashTarget;
 import org.glavo.ruyi.imager.core.image.ImageEntry;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
-import org.jetbrains.annotations.Unmodifiable;
 
 import java.nio.file.Path;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /// Pure GUI selection rules shared by the JavaFX window and unit tests.
@@ -45,7 +44,7 @@ final class GuiSelectionRules {
         Set<Path> paths = new HashSet<>();
         for (String partition : image.partitionMap().keySet()) {
             @Nullable BlockDevice blockDevice = target.blockDevices().get(partition);
-            if (blockDevice == null || !targetWritable(blockDevice)) {
+            if (blockDevice == null || !BlockDeviceSelection.targetWritable(blockDevice)) {
                 return false;
             }
             if (!paths.add(blockDevice.path().toAbsolutePath().normalize())) {
@@ -79,39 +78,5 @@ final class GuiSelectionRules {
             return !image.partitionMap().isEmpty();
         }
         return ProvisionStrategies.isFastboot(image.strategy()) && !image.partitionMap().isEmpty();
-    }
-
-    /// Returns whether a target can be written by the GUI.
-    ///
-    /// @param target target device.
-    /// @return whether the target is not blocked by safety flags.
-    static boolean targetWritable(BlockDevice target) {
-        return target.removable()
-                && !target.system()
-                && (target.sizeBytes() > 0L || target.fileBacked())
-                && !target.readOnly()
-                && (!target.mounted() || targetPreparablyMounted(target));
-    }
-
-    /// Returns the block targets shown by default in GUI target selectors.
-    ///
-    /// @param targets detected target devices.
-    /// @return supported target devices.
-    static @Unmodifiable List<BlockDevice> supportedTargets(List<BlockDevice> targets) {
-        return targets.stream()
-                .filter(GuiSelectionRules::targetWritable)
-                .toList();
-    }
-
-    /// Returns whether a mounted target can be prepared by the current writer.
-    ///
-    /// @param target target device.
-    /// @return whether the mounted target can be prepared automatically.
-    static boolean targetPreparablyMounted(BlockDevice target) {
-        return target.mounted()
-                && target.removable()
-                && (target.id().startsWith("windows-disk-")
-                        || target.id().startsWith("linux-disk-")
-                        || target.id().startsWith("macos-disk-"));
     }
 }

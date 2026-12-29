@@ -61,6 +61,7 @@ import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -116,28 +117,38 @@ public final class CliApplicationTest {
         assertEquals(0, repository.exitCode(), repository.stderr());
     }
 
-    /// Verifies stable JSON output for candidate devices.
+    /// Verifies that both device lists expose only candidates, including preparable mounted drives.
     ///
     /// @param temporaryDirectory temporary test directory.
-    /// @throws Exception when fixture files cannot be written or JSON cannot be parsed.
+    /// @throws Exception when the CLI cannot run or JSON cannot be parsed.
     @Test
-    public void deviceListJsonUsesStringPaths(@TempDir Path temporaryDirectory) throws Exception {
-        Path target = temporaryDirectory.resolve("target.raw");
-        Files.write(target, new byte[32]);
-        BlockDevice device = blockDevice("test-device", target, 32L, false, true, true, List.of("E:\\"));
+    public void deviceListFiltersUnsafeTargets(@TempDir Path temporaryDirectory) throws Exception {
+        Path target = Path.of("/dev/sdb");
+        AppServices services = services(temporaryDirectory, List.of(
+                new BlockDevice("linux-disk-sda", "System", Path.of("/dev/sda"), 1024L,
+                        false, true, true, false, null, "spi", List.of("/")),
+                blockDevice("linux-disk-sdb", target, 1024L, false, true, false, List.of("/media/usb")),
+                new BlockDevice("linux-disk-sdc", "Fixed", Path.of("/dev/sdc"), 1024L,
+                        false, false, false, false, null, "sata"),
+                blockDevice("readonly", Path.of("readonly.raw"), 32L, false, false, true)));
 
-        CliResult result = runCli(services(temporaryDirectory, List.of(device)), "device", "list", "--json");
+        CliResult text = runCli(services, "device", "list");
+        assertEquals(0, text.exitCode(), text.stderr());
+        assertEquals(List.of("linux-disk-sdb"), text.stdout().lines().map(line -> line.split("\t", 2)[0]).toList());
+
+        CliResult result = runCli(services, "device", "list", "--json");
 
         assertEquals(0, result.exitCode(), result.stderr());
         JsonNode root = MAPPER.readTree(result.stdout());
         JsonNode deviceNode = root.path("devices").path(0);
         assertEquals("device-list", root.path("type").asText());
-        assertEquals("test-device", deviceNode.path("id").asText());
+        assertEquals(1, root.path("devices").size());
+        assertEquals("linux-disk-sdb", deviceNode.path("id").asText());
         assertEquals(target.toString(), deviceNode.path("path").asText());
         assertTrue(deviceNode.path("removable").asBoolean());
         assertTrue(deviceNode.path("mounted").asBoolean());
-        assertEquals("E:\\", deviceNode.path("mountPoints").path(0).asText());
-        assertTrue(deviceNode.path("readOnly").asBoolean());
+        assertEquals("/media/usb", deviceNode.path("mountPoints").path(0).asText());
+        assertFalse(deviceNode.path("readOnly").asBoolean(true));
     }
 
     /// Verifies stable JSON output for fastboot devices.

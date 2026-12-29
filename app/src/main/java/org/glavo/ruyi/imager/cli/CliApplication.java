@@ -4,6 +4,7 @@
 package org.glavo.ruyi.imager.cli;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.glavo.ruyi.imager.BlockDeviceSelection;
 import org.glavo.ruyi.imager.core.AppServices;
 import org.glavo.ruyi.imager.core.OperationResult;
 import org.glavo.ruyi.imager.core.ProgressEvent;
@@ -777,7 +778,8 @@ public final class CliApplication implements Callable<Integer> {
                     return listFastbootDevices();
                 }
 
-                List<BlockDevice> devices = services.devices().listDevices();
+                @Unmodifiable List<BlockDevice> devices = BlockDeviceSelection.supportedTargets(
+                        services.devices().listDevices());
                 if (json) {
                     Map<String, Object> output = new LinkedHashMap<>();
                     output.put("type", "device-list");

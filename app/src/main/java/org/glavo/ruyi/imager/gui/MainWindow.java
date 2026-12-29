@@ -136,11 +136,11 @@ import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import static org.glavo.ruyi.imager.BlockDeviceSelection.supportedTargets;
+import static org.glavo.ruyi.imager.BlockDeviceSelection.targetPreparablyMounted;
+import static org.glavo.ruyi.imager.BlockDeviceSelection.targetWritable;
 import static org.glavo.ruyi.imager.gui.GuiSelectionRules.catalogImageFlashable;
 import static org.glavo.ruyi.imager.gui.GuiSelectionRules.partitionTargetsReady;
-import static org.glavo.ruyi.imager.gui.GuiSelectionRules.supportedTargets;
-import static org.glavo.ruyi.imager.gui.GuiSelectionRules.targetPreparablyMounted;
-import static org.glavo.ruyi.imager.gui.GuiSelectionRules.targetWritable;
 
 /// Main JavaFX window for the guided imager workflow.
 @NotNullByDefault

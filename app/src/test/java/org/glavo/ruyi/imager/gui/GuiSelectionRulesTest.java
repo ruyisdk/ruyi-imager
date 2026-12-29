@@ -3,6 +3,7 @@
 
 package org.glavo.ruyi.imager.gui;
 
+import org.glavo.ruyi.imager.BlockDeviceSelection;
 import org.glavo.ruyi.imager.core.StrategySupport;
 import org.glavo.ruyi.imager.core.device.BlockDevice;
 import org.glavo.ruyi.imager.core.flash.FlashTarget;
@@ -74,38 +75,38 @@ public final class GuiSelectionRulesTest {
     /// Verifies target safety flags used by GUI buttons and list cells.
     @Test
     public void rejectsUnsafeBlockTargets() {
-        assertTrue(GuiSelectionRules.targetWritable(device("ready", Path.of("ready.raw"), false, false, false)));
-        assertFalse(GuiSelectionRules.targetWritable(device("system", Path.of("system.raw"), true, false, false)));
-        assertFalse(GuiSelectionRules.targetWritable(device("mounted", Path.of("mounted.raw"), false, true, false)));
-        assertTrue(GuiSelectionRules.targetWritable(device(
+        assertTrue(BlockDeviceSelection.targetWritable(device("ready", Path.of("ready.raw"), false, false, false)));
+        assertFalse(BlockDeviceSelection.targetWritable(device("system", Path.of("system.raw"), true, false, false)));
+        assertFalse(BlockDeviceSelection.targetWritable(device("mounted", Path.of("mounted.raw"), false, true, false)));
+        assertTrue(BlockDeviceSelection.targetWritable(device(
                 "linux-disk-sdb",
                 Path.of("/dev/sdb"),
                 false,
                 true,
                 false,
                 true)));
-        assertTrue(GuiSelectionRules.targetWritable(device(
+        assertTrue(BlockDeviceSelection.targetWritable(device(
                 "macos-disk-disk2",
                 Path.of("/dev/disk2"),
                 false,
                 true,
                 false,
                 true)));
-        assertTrue(GuiSelectionRules.targetWritable(device(
+        assertTrue(BlockDeviceSelection.targetWritable(device(
                 "windows-disk-2",
                 Path.of("\\\\.\\PHYSICALDRIVE2"),
                 false,
                 true,
                 false,
                 true)));
-        assertFalse(GuiSelectionRules.targetWritable(device(
+        assertFalse(BlockDeviceSelection.targetWritable(device(
                 "windows-disk-3",
                 Path.of("\\\\.\\PHYSICALDRIVE3"),
                 false,
                 true,
                 false,
                 false)));
-        assertFalse(GuiSelectionRules.targetWritable(device(
+        assertFalse(BlockDeviceSelection.targetWritable(device(
                 "unknown-size-usb",
                 Path.of("/dev/sdz"),
                 false,
@@ -114,7 +115,7 @@ public final class GuiSelectionRulesTest {
                 true,
                 0L,
                 "usb")));
-        assertTrue(GuiSelectionRules.targetWritable(device(
+        assertTrue(BlockDeviceSelection.targetWritable(device(
                 "unknown-size-file",
                 Path.of("unknown-size.raw"),
                 false,
@@ -123,8 +124,8 @@ public final class GuiSelectionRulesTest {
                 true,
                 0L,
                 "file")));
-        assertFalse(GuiSelectionRules.targetWritable(device("fixed", Path.of("fixed.raw"), false, false, false, false)));
-        assertFalse(GuiSelectionRules.targetWritable(device("readonly", Path.of("readonly.raw"), false, false, true)));
+        assertFalse(BlockDeviceSelection.targetWritable(device("fixed", Path.of("fixed.raw"), false, false, false, false)));
+        assertFalse(BlockDeviceSelection.targetWritable(device("readonly", Path.of("readonly.raw"), false, false, true)));
     }
 
     /// Verifies default GUI target selectors hide unsupported block targets.
@@ -168,7 +169,7 @@ public final class GuiSelectionRulesTest {
 
         assertEquals(
                 List.of(ready, preparableMounted, linuxMounted, macMounted),
-                GuiSelectionRules.supportedTargets(List.of(
+                BlockDeviceSelection.supportedTargets(List.of(
                         ready,
                         system,
                         mounted,
