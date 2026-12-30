@@ -139,7 +139,6 @@ import org.slf4j.LoggerFactory;
 import static org.glavo.ruyi.imager.BlockDeviceSelection.supportedTargets;
 import static org.glavo.ruyi.imager.BlockDeviceSelection.targetPreparablyMounted;
 import static org.glavo.ruyi.imager.BlockDeviceSelection.targetWritable;
-import static org.glavo.ruyi.imager.gui.GuiSelectionRules.catalogImageFlashable;
 import static org.glavo.ruyi.imager.gui.GuiSelectionRules.partitionTargetsReady;
 
 /// Main JavaFX window for the guided imager workflow.
@@ -1249,7 +1248,7 @@ public final class MainWindow {
             var suppliers = new TreeSet<String>();
             var filtered = new ArrayList<ImageEntry>();
             for (ImageEntry image : images) {
-                if (flashableOnly.isSelected() && !catalogImageFlashable(image)) {
+                if (flashableOnly.isSelected() && !image.isFlashable()) {
                     continue;
                 }
                 boolean matchesImage = query.isEmpty() || imageMatches(image, query);
@@ -1764,7 +1763,7 @@ public final class MainWindow {
                 // Leave room for list padding and the vertical scrollbar.
                 row.prefWidthProperty().bind(listView.widthProperty().subtract(48));
                 setGraphic(row);
-                getStyleClass().add(catalogImageFlashable(image) ? "flashable-image-cell" : "unsupported-image-cell");
+                getStyleClass().add(image.isFlashable() ? "flashable-image-cell" : "unsupported-image-cell");
             }
         });
 
@@ -1867,7 +1866,7 @@ public final class MainWindow {
         if (image == null) {
             return;
         }
-        if (!catalogImageFlashable(image)) {
+        if (!image.isFlashable()) {
             showInfo(Messages.get("gui.dialog.imageError"), Messages.get("gui.image.support.writerUnsupported"));
             return;
         }
@@ -1892,7 +1891,7 @@ public final class MainWindow {
                     setText(Messages.get("gui.local.candidate", image.displayName(), image.version(), image.atom(),
                             imageHardware(image),
                             image.strategy(), image.components().size(),
-                            catalogImageFlashable(image) ? "" : Messages.get("gui.image.support.writerUnsupported")));
+                            image.isFlashable() ? "" : Messages.get("gui.image.support.writerUnsupported")));
                     setWrapText(true);
                 }
             }
@@ -2283,7 +2282,7 @@ public final class MainWindow {
             return;
         }
 
-        if (selectedImage != null && !catalogImageFlashable(selectedImage)) {
+        if (selectedImage != null && !selectedImage.isFlashable()) {
             showInfo(
                     Messages.get("gui.dialog.unsupportedImage"),
                     Messages.get("gui.dialog.unsupportedImage.message"));
@@ -3240,7 +3239,7 @@ public final class MainWindow {
 
     /// Download-only catalog entries cannot advance to device selection.
     private boolean canChooseTarget() {
-        return hasImageSource() && (state.image() == null || catalogImageFlashable(state.image()));
+        return hasImageSource() && (state.image() == null || state.image().isFlashable());
     }
 
     /// Returns whether the current state can start a flash operation.
@@ -3257,7 +3256,7 @@ public final class MainWindow {
         }
 
         @Nullable ImageEntry image = state.image();
-        if (image != null && !catalogImageFlashable(image)) {
+        if (image != null && !image.isFlashable()) {
             return false;
         }
         if (requiresFastbootTarget()) {
@@ -3588,7 +3587,7 @@ public final class MainWindow {
         row.add(catalogCellText(image.displayName(), image.atom()), 0, 0);
         row.add(catalogCellText(imageHardware(image), imageSuppliers(image)), 1, 0);
         Label support = statusPill(imageSupportLabel(image),
-                catalogImageFlashable(image) ? "status-supported" : "status-blocked");
+                image.isFlashable() ? "status-supported" : "status-blocked");
         Label cache = statusPill(imageCacheStatusLabel(cacheStatus), imageCacheStatusStyle(cacheStatus));
         VBox status = new VBox(3, support, cache);
         status.setAlignment(Pos.CENTER_RIGHT);
@@ -3702,7 +3701,7 @@ public final class MainWindow {
     /// @param image image entry.
     /// @return localized support label.
     private static String imageSupportLabel(ImageEntry image) {
-        if (catalogImageFlashable(image)) {
+        if (image.isFlashable()) {
             if (ProvisionStrategies.isFastboot(image.strategy())) {
                 return Messages.get("gui.image.support.fastbootFlashable");
             }

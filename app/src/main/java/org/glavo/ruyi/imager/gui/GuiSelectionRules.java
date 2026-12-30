@@ -5,7 +5,6 @@ package org.glavo.ruyi.imager.gui;
 
 import org.glavo.ruyi.imager.BlockDeviceSelection;
 import org.glavo.ruyi.imager.core.ProvisionStrategies;
-import org.glavo.ruyi.imager.core.StrategySupport;
 import org.glavo.ruyi.imager.core.device.BlockDevice;
 import org.glavo.ruyi.imager.core.flash.FlashTarget;
 import org.glavo.ruyi.imager.core.image.ImageEntry;
@@ -64,19 +63,5 @@ final class GuiSelectionRules {
                 && target.blockDevice() == null
                 && target.fastbootDevice() == null
                 && target.blockDevices().keySet().equals(image.partitionMap().keySet());
-    }
-
-    /// Returns whether the current GUI writer can flash a catalog image.
-    ///
-    /// @param image image entry.
-    /// @return whether the image is flashable through the current local writer.
-    static boolean catalogImageFlashable(ImageEntry image) {
-        if (image.support() != StrategySupport.SUPPORTED) {
-            return false;
-        }
-        if (ProvisionStrategies.isDD(image.strategy())) {
-            return !image.partitionMap().isEmpty();
-        }
-        return ProvisionStrategies.isFastboot(image.strategy()) && !image.partitionMap().isEmpty();
     }
 }

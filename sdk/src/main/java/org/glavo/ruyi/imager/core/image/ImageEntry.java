@@ -3,6 +3,7 @@
 
 package org.glavo.ruyi.imager.core.image;
 
+import org.glavo.ruyi.imager.core.ProvisionStrategies;
 import org.glavo.ruyi.imager.core.StrategySupport;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -101,5 +102,15 @@ public record ImageEntry(
         partitionMap = Collections.unmodifiableMap(new LinkedHashMap<>(partitionMap));
         distfiles = List.copyOf(distfiles);
         components = List.copyOf(components);
+    }
+
+    /// Returns whether the catalog metadata allows selection for flashing.
+    /// This does not check the image files or the target device.
+    ///
+    /// @return whether the writer supports the strategy and a partition map is available.
+    public boolean isFlashable() {
+        return support == StrategySupport.SUPPORTED
+                && !partitionMap.isEmpty()
+                && (ProvisionStrategies.isDD(strategy) || ProvisionStrategies.isFastboot(strategy));
     }
 }

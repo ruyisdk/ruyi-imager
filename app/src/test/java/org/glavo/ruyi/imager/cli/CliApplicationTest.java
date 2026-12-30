@@ -491,7 +491,45 @@ public final class CliApplicationTest {
         assertEquals("generic", image.path("targets").path(0).path("variant").asText());
         assertEquals("dd-v1", image.path("strategy").asText());
         assertEquals("SUPPORTED", image.path("support").asText());
+        assertTrue(image.required("flashable").isBoolean());
+        assertTrue(image.path("flashable").asBoolean());
         assertEquals("image.raw", image.path("partitionMap").path("disk").asText());
+    }
+
+    /// Keeps unsupported images visible by default and filters both output formats identically.
+    ///
+    /// @param directory isolated application state directory.
+    /// @throws Exception when the fixture cannot be created or output cannot be parsed.
+    @Test
+    public void filtersFlashableImages(@TempDir Path directory) throws Exception {
+        RuyiFixture fixture = createRuyiFixture(directory, "zhihe-a210", "A210", "a210",
+                "a210.img", "zhihe-a210-v1", imageBytes(48), new ThrowingBlockDeviceService());
+        writeImageManifest(directory.resolve("repo"), "test-dd", "1.0.0", "DD", "test-dd",
+                "disk.img", "dd-v1", imageBytes(32));
+
+        CliResult text = runCli(fixture.services(), "image", "list");
+        assertEquals(0, text.exitCode(), text.stderr());
+        assertTrue(text.stdout().lines().anyMatch(line -> line.endsWith("\tzhihe-a210-v1\tno")));
+        String dd = text.stdout().lines().filter(line -> line.endsWith("\tdd-v1\tyes")).findFirst().orElseThrow();
+        CliResult filtered = runCli(fixture.services(), "image", "list", "--flashable-only");
+        assertEquals(0, filtered.exitCode(), filtered.stderr());
+        assertEquals(List.of(dd), filtered.stdout().lines().toList());
+
+        CliResult json = runCli(fixture.services(), "image", "list", "--json");
+        assertEquals(0, json.exitCode(), json.stderr());
+        JsonNode images = MAPPER.readTree(json.stdout()).required("images");
+        assertEquals(2, images.size());
+        JsonNode unsupported = images.valueStream()
+                .filter(image -> fixture.atom().equals(image.path("atom").asText()))
+                .findFirst().orElseThrow();
+        assertEquals("UNKNOWN", unsupported.path("support").asText());
+        assertFalse(unsupported.required("flashable").asBoolean(true));
+
+        CliResult filteredJson = runCli(fixture.services(), "image", "list", "--json", "--flashable-only");
+        assertEquals(0, filteredJson.exitCode(), filteredJson.stderr());
+        JsonNode candidates = MAPPER.readTree(filteredJson.stdout()).required("images");
+        assertEquals(1, candidates.size());
+        assertEquals("dd-v1", candidates.get(0).path("strategy").asText());
     }
 
     /// Lists a shared combo once while exposing every associated target in JSON.
@@ -703,16 +741,13 @@ public final class CliApplicationTest {
         assertEquals(threads * eventsPerThread, messages.size());
     }
 
-    /// Reports unsupported provision strategies through the public CLI without writing to the target.
+    /// Reports unsupported provision strategies before looking up the target device.
     ///
     /// @param temporaryDirectory temporary test directory.
     /// @throws Exception when fixture files cannot be written or JSON cannot be parsed.
     @Test
     public void flashUnsupportedFixtureStrategyReportsError(@TempDir Path temporaryDirectory) throws Exception {
         byte[] imageBytes = imageBytes(16);
-        Path target = temporaryDirectory.resolve("target.raw");
-        Files.write(target, new byte[128]);
-        BlockDevice device = blockDevice("test-device", target, 128L, false, false, false);
         RuyiFixture fixture = createRuyiFixture(
                 temporaryDirectory,
                 "unsupported-sipeed-lpi4a",
@@ -721,7 +756,7 @@ public final class CliApplicationTest {
                 "unsupported.raw",
                 "vendor-custom-v1",
                 imageBytes,
-                new FixedBlockDeviceService(List.of(device)));
+                new ThrowingBlockDeviceService());
 
         CliResult result = runCli(
                 fixture.services(),
@@ -737,7 +772,6 @@ public final class CliApplicationTest {
         JsonNode root = MAPPER.readTree(result.stdout());
         assertEquals("error", root.path("type").asText());
         assertEquals("Unsupported provision strategy: vendor-custom-v1", root.path("message").asText());
-        assertArrayEquals(new byte[128], Files.readAllBytes(target));
     }
 
     /// Creates shared test services.

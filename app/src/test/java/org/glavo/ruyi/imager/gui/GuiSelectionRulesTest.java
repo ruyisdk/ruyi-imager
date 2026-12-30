@@ -26,23 +26,23 @@ public final class GuiSelectionRulesTest {
     /// Verifies catalog image strategy support classification.
     @Test
     public void classifiesFlashableCatalogImages() {
-        assertTrue(GuiSelectionRules.catalogImageFlashable(image("dd-v1", Map.of("disk", "image.raw"))));
-        assertTrue(GuiSelectionRules.catalogImageFlashable(image("fastboot-v1", Map.of("boot", "boot.img"))));
-        assertTrue(GuiSelectionRules.catalogImageFlashable(image(
+        assertTrue(image("dd-v1", Map.of("disk", "image.raw")).isFlashable());
+        assertTrue(image("fastboot-v1", Map.of("boot", "boot.img")).isFlashable());
+        assertTrue(image(
                 "fastboot-v1(lpi4a-uboot)",
-                Map.of("ram", "uboot.img", "uboot", "uboot.img"))));
-        assertTrue(GuiSelectionRules.catalogImageFlashable(image(
+                Map.of("ram", "uboot.img", "uboot", "uboot.img")).isFlashable());
+        assertTrue(image(
                 "spacemit-k1-v1",
-                Map.of("fsbl", "FSBL.bin", "uboot", "u-boot.itb"))));
-        assertTrue(GuiSelectionRules.catalogImageFlashable(image(
+                Map.of("fsbl", "FSBL.bin", "uboot", "u-boot.itb")).isFlashable());
+        assertTrue(image(
                 "spacemit-k3-v1",
-                Map.of("fsbl", "FSBL.bin", "uboot", "edk2.itb", "uboot_stage", "u-boot.itb"))));
-        assertFalse(GuiSelectionRules.catalogImageFlashable(image("dd-v1", Map.of())));
-        assertFalse(GuiSelectionRules.catalogImageFlashable(image("vendor-custom-v1", Map.of("disk", "image.raw"))));
-        assertFalse(GuiSelectionRules.catalogImageFlashable(image(
+                Map.of("fsbl", "FSBL.bin", "uboot", "edk2.itb", "uboot_stage", "u-boot.itb")).isFlashable());
+        assertFalse(image("dd-v1", Map.of()).isFlashable());
+        assertFalse(image("vendor-custom-v1", Map.of("disk", "image.raw")).isFlashable());
+        assertFalse(image(
                 "dd-v1",
                 Map.of("disk", "image.raw"),
-                StrategySupport.UNKNOWN)));
+                StrategySupport.UNKNOWN).isFlashable());
     }
 
     /// Verifies multi-partition target completeness, uniqueness, and safety checks.

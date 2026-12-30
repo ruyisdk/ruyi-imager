@@ -10,6 +10,7 @@ import org.glavo.ruyi.imager.core.OperationResult;
 import org.glavo.ruyi.imager.core.ProgressEvent;
 import org.glavo.ruyi.imager.core.ProgressReporter;
 import org.glavo.ruyi.imager.core.ProvisionStrategies;
+import org.glavo.ruyi.imager.core.StrategySupport;
 import org.glavo.ruyi.imager.core.device.BlockDevice;
 import org.glavo.ruyi.imager.core.fastboot.FastbootDevice;
 import org.glavo.ruyi.imager.core.flash.FlashRequest;
@@ -617,6 +618,13 @@ public final class CliApplication implements Callable<Integer> {
         /// Services used by the command.
         private final AppServices services;
 
+        /// Whether to omit images that the local writer cannot flash.
+        @Option(
+                names = "--flashable-only",
+                description = "List only flashable images.",
+                descriptionKey = "cli.option.flashableOnly")
+        private boolean flashableOnly;
+
         /// Whether command output should be JSON.
         @Option(
                 names = "--json",
@@ -638,21 +646,25 @@ public final class CliApplication implements Callable<Integer> {
         public Integer call() {
             try {
                 ImageCatalog catalog = services.images().listImages();
+                @Unmodifiable List<ImageEntry> images = flashableOnly
+                        ? catalog.images().stream().filter(ImageEntry::isFlashable).toList()
+                        : catalog.images();
                 if (json) {
                     Map<String, Object> output = new LinkedHashMap<>();
                     output.put("type", "image-list");
-                    output.put("images", catalog.images());
+                    output.put("images", images);
                     JsonOutput.print(output);
                     return CommandLine.ExitCode.OK;
                 }
 
-                if (catalog.images().isEmpty()) {
-                    System.out.println(Messages.get("cli.image.none"));
+                if (images.isEmpty()) {
+                    System.out.println(Messages.get(flashableOnly ? "cli.image.noneFlashable" : "cli.image.none"));
                     return CommandLine.ExitCode.OK;
                 }
 
-                for (ImageEntry image : catalog.images()) {
-                    System.out.printf("%s\t%s\t%s%n", image.atom(), image.displayName(), image.strategy());
+                for (ImageEntry image : images) {
+                    System.out.printf("%s\t%s\t%s\t%s%n", image.atom(), image.displayName(), image.strategy(),
+                            image.isFlashable() ? "yes" : "no");
                 }
                 return CommandLine.ExitCode.OK;
             } catch (IOException | RuntimeException e) {
@@ -991,6 +1003,14 @@ public final class CliApplication implements Callable<Integer> {
                     image = services.images().findImage(atom);
                     if (image == null) {
                         return fail(Messages.get("cli.error.unknownImageAtom", atom), json);
+                    }
+                    if (!image.isFlashable()) {
+                        if (ProvisionStrategies.classify(image.strategy()) == StrategySupport.UNKNOWN) {
+                            return fail(Messages.get("core.flash.unsupportedStrategy", image.strategy()), json);
+                        }
+                        return fail(image.partitionMap().isEmpty()
+                                ? Messages.get("core.materialize.noPartitionMap", image.atom())
+                                : Messages.get("cli.error.imageNotFlashable", image.atom(), image.strategy()), json);
                     }
                 } else if (requestedLocalImage != null && !Files.isRegularFile(requestedLocalImage)) {
                     return fail(Messages.get("cli.error.localImageMissing", requestedLocalImage), json);
