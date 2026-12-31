@@ -355,7 +355,7 @@ public final class RuyiImageMaterializer {
     ///
     /// @param distfile distfile metadata.
     /// @return effective unpack method; unsupported `tar.auto` filenames retain that method for diagnostics.
-    private static String resolveUnpackMethod(RuyiDistfile distfile) {
+    static String resolveUnpackMethod(RuyiDistfile distfile) {
         @Nullable String declared = distfile.unpack();
         boolean tarOnly = "tar.auto".equals(declared);
         if (isExplicitUnpackMethod(declared) && !tarOnly) {

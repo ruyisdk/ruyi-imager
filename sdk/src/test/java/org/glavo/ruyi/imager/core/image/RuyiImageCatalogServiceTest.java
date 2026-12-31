@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Set;
@@ -68,6 +69,7 @@ public final class RuyiImageCatalogServiceTest {
         assertEquals("dd-v1", image.strategy());
         assertEquals(StrategySupport.SUPPORTED, image.support());
         assertEquals("image.raw", image.partitionMap().get("disk"));
+        assertEquals(Map.of("disk", 1024L), service.partitionSizes(image));
 
         RuyiDistfile distfile = image.distfiles().getFirst();
         assertEquals("image.raw", distfile.name());
@@ -75,6 +77,32 @@ public final class RuyiImageCatalogServiceTest {
         assertEquals("0123456789abcdef", distfile.checksums().get("sha256"));
         assertEquals(List.of(URI.create("https://dist.example/dist/image.raw")), distfile.sourceUris());
         assertEquals(List.of("images"), distfile.prefixesToUnpack());
+    }
+
+    /// A downloaded archive is not a write-size estimate, and each unpacked file has its own size.
+    ///
+    /// @param directory isolated cache and configuration root.
+    /// @throws Exception when the fixture cannot be prepared or inspected.
+    @Test
+    public void readsUnpackedPartitionSizes(@TempDir Path directory) throws Exception {
+        Path cache = directory.resolve("cache");
+        AppDirectories paths = new AppDirectories(directory.resolve("config"), cache);
+        var service = new RuyiImageCatalogService(paths, new RuyiRepositoryStore(paths));
+        var archive = new RuyiDistfile("system.img.xz", List.of(), 1024L, Map.of(), false, false,
+                null, 0, List.of(), null);
+        var image = new ImageEntry("test", "board-image", "board", "1", null, "board-image/board(1)",
+                "Board", "Vendor", "board", "generic", "dd-v1",
+                Map.of("boot", "boot.img", "system", "system.img"), List.of(archive), StrategySupport.SUPPORTED);
+        Path relative = Path.of("test/board-image/board/1");
+        Files.write(Files.createDirectories(cache.resolve("downloads").resolve(relative)).resolve(archive.name()),
+                new byte[1024]);
+        assertTrue(service.partitionSizes(image).isEmpty());
+
+        Path artifacts = Files.createDirectories(cache.resolve("artifacts").resolve(relative));
+        Files.write(artifacts.resolve("system.img"), new byte[4096]);
+        assertEquals(Map.of("system", 4096L), service.partitionSizes(image));
+        Files.write(artifacts.resolve("boot.img"), new byte[512]);
+        assertEquals(Map.of("boot", 512L, "system", 4096L), service.partitionSizes(image));
     }
 
     /// Verifies image metadata is cached until explicitly invalidated.

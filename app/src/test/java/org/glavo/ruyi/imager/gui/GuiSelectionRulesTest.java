@@ -56,18 +56,19 @@ public final class GuiSelectionRulesTest {
         BlockDevice fixed = device("fixed", Path.of("fixed.raw"), false, false, false, false);
 
         assertTrue(GuiSelectionRules.requiresPartitionTargets(image));
-        assertTrue(GuiSelectionRules.partitionTargetsReady(image, FlashTarget.blockDevices(Map.of(
-                "boot", boot,
-                "root", root))));
+        FlashTarget targets = FlashTarget.blockDevices(Map.of("boot", boot, "root", root));
+        assertTrue(GuiSelectionRules.partitionTargetsReady(image, targets, Map.of("boot", 512L, "root", 1024L)));
+        assertTrue(GuiSelectionRules.partitionTargetsReady(image, targets, Map.of("boot", 512L)));
+        assertFalse(GuiSelectionRules.partitionTargetsReady(image, targets, Map.of("boot", 512L, "root", 1025L)));
         assertFalse(GuiSelectionRules.partitionTargetsReady(image, FlashTarget.blockDevices(Map.of(
                 "boot", boot,
-                "root", duplicate))));
+                "root", duplicate)), Map.of()));
         assertFalse(GuiSelectionRules.partitionTargetsReady(image, FlashTarget.blockDevices(Map.of(
                 "boot", boot,
-                "root", mounted))));
+                "root", mounted)), Map.of()));
         assertFalse(GuiSelectionRules.partitionTargetsReady(image, FlashTarget.blockDevices(Map.of(
                 "boot", boot,
-                "root", fixed))));
+                "root", fixed)), Map.of()));
         assertFalse(GuiSelectionRules.partitionTargetKeysMatch(image, FlashTarget.blockDevices(Map.of("boot", boot))));
         assertFalse(GuiSelectionRules.partitionTargetKeysMatch(image, FlashTarget.blockDevice(boot)));
     }

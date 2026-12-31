@@ -119,7 +119,8 @@ public final class LinuxBlockDeviceService implements BlockDeviceService {
         }
 
         String name = textValue(node, "kname", textValue(node, "name", ""));
-        if (name.isBlank()) {
+        // Empty floppy drives can report a small nonzero capacity even without media.
+        if (name.isBlank() || name.matches("fd[0-9]+")) {
             return null;
         }
 

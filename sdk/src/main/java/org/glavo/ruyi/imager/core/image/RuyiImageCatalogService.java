@@ -342,15 +342,51 @@ public final class RuyiImageCatalogService implements ImageCatalogService {
         return materialize(image, downloadedDistfiles, reporter);
     }
 
-    /// Prepares verified distfiles in declaration order while the image cache is locked.
-    private Path materialize(ImageEntry image, List<Path> downloadedDistfiles, ProgressReporter reporter) throws IOException {
-        Path artifactDirectory = directories.cacheDirectory()
+    /// Returns the directory containing the unpacked partitions of an image.
+    private Path artifactDirectory(ImageEntry image) {
+        return directories.cacheDirectory()
                 .resolve("artifacts")
                 .resolve(image.repoId())
                 .resolve(image.category())
                 .resolve(image.name())
                 .resolve(image.version());
-        Path result = materializer.materialize(image, List.copyOf(downloadedDistfiles), artifactDirectory, reporter);
+    }
+
+    /// Only a raw distfile's declared size is also its write size. Archives need unpacked files.
+    @Override
+    public @Unmodifiable Map<String, Long> partitionSizes(ImageEntry image) throws IOException {
+        Map<String, Long> rawSizes = new LinkedHashMap<>();
+        for (RuyiDistfile distfile : image.distfiles()) {
+            @Nullable Long size = distfile.sizeBytes();
+            if (size != null && size > 0 && "raw".equals(RuyiImageMaterializer.resolveUnpackMethod(distfile))) {
+                rawSizes.put(distfile.name(), size);
+            }
+        }
+
+        Map<String, Long> sizes = new LinkedHashMap<>();
+        Path directory = artifactDirectory(image).toAbsolutePath().normalize();
+        @Nullable Path root = Files.isDirectory(directory) ? directory.toRealPath() : null;
+        for (var partition : image.partitionMap().entrySet()) {
+            String file = partition.getValue();
+            @Nullable Long rawSize = rawSizes.get(file);
+            if (rawSize != null) {
+                sizes.put(partition.getKey(), rawSize);
+            } else if (root != null) {
+                Path path = root.resolve(file).normalize();
+                if (path.startsWith(root) && Files.isRegularFile(path)) {
+                    Path realPath = path.toRealPath();
+                    if (realPath.startsWith(root)) {
+                        sizes.put(partition.getKey(), Files.size(realPath));
+                    }
+                }
+            }
+        }
+        return Map.copyOf(sizes);
+    }
+
+    /// Prepares verified distfiles in declaration order while the image cache is locked.
+    private Path materialize(ImageEntry image, List<Path> downloadedDistfiles, ProgressReporter reporter) throws IOException {
+        Path result = materializer.materialize(image, List.copyOf(downloadedDistfiles), artifactDirectory(image), reporter);
         reporter.report(ProgressEvent.indeterminate("download", SdkMessages.get("core.download.imageComplete", image.atom())));
         LOGGER.atInfo().log(() -> "Image download completed. atom=" + image.atom() + ", artifact=" + result);
         return result;

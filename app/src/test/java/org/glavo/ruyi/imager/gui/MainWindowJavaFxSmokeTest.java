@@ -1460,6 +1460,7 @@ public final class MainWindowJavaFxSmokeTest {
                 window.root().applyCss();
                 window.root().layout();
                 var choice = (RadioButton) window.root().lookup(".target-choice");
+                assertTrue(choice.getAccessibleText().contains(Messages.get("gui.target.pending")));
                 Node surface = (Node) windowField(window, "deviceSurface");
                 assertNull(surface.lookup(".selection-search"));
                 assertTrue(choice.getLayoutBounds().getHeight() < scene.getHeight() / 3);
@@ -1513,6 +1514,52 @@ public final class MainWindowJavaFxSmokeTest {
             }
             return null;
         });
+    }
+
+    /// A raw file must fit before the user can advance, even if a blocked choice is selected programmatically.
+    ///
+    /// @param bytes image length relative to the 1024-byte simulated target.
+    /// @param directory isolated application state directory.
+    /// @throws Exception when the test cannot create the image or complete the scan.
+    @ParameterizedTest
+    @ValueSource(ints = {1024, 1025})
+    public void checksRawImageCapacity(int bytes, @TempDir Path directory) throws Exception {
+        Path image = Files.write(directory.resolve("source.img"), new byte[bytes]);
+        BlockDevice device = blockDevice("simulated", directory.resolve("target.raw"));
+        var base = testServices(directory);
+        var services = new AppServices(base.directories(), base.repository(), base.images(),
+                () -> List.of(device), base.fastboot(), base.flash());
+        MainWindow window = runOnJavaFxThread(() -> new MainWindow(services));
+        CountDownLatch scanned = new CountDownLatch(1);
+        try {
+            runOnJavaFxThread(() -> {
+                new Scene(window.root(), 840, 560);
+                var select = MainWindow.class.getDeclaredMethod("selectRawLocalImage", Path.class);
+                select.setAccessible(true);
+                select.invoke(window, image);
+                windowBusy(window).addListener((_, _, busy) -> {
+                    if (!busy) scanned.countDown();
+                });
+                ((Button) windowField(window, "storageButton")).fire();
+                return null;
+            });
+            assertTrue(scanned.await(FX_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            runOnJavaFxThread(() -> {
+                Node surface = (Node) windowField(window, "deviceSurface");
+                var choice = assertInstanceOf(RadioButton.class, surface.lookup(".target-choice"));
+                boolean tooSmall = bytes > device.sizeBytes();
+                assertEquals(tooSmall, choice.isDisabled());
+                assertEquals(tooSmall, choice.getAccessibleText().contains(Messages.get("gui.target.tooSmall")));
+                choice.setSelected(true);
+                assertEquals(tooSmall, ((Button) windowField(window, "reviewButton")).isDisabled());
+                return null;
+            });
+        } finally {
+            runOnJavaFxThread(() -> {
+                window.shutdown();
+                return null;
+            });
+        }
     }
 
     /// Scanning and scrolling the results never move the forward action away from its image-page position.

@@ -88,6 +88,7 @@ import org.glavo.ruyi.imager.core.flash.FlashTarget;
 import org.glavo.ruyi.imager.core.image.ImageCacheStatus;
 import org.glavo.ruyi.imager.core.image.ImageCatalog;
 import org.glavo.ruyi.imager.core.image.ImageEntry;
+import org.glavo.ruyi.imager.core.image.ImageProgressAggregator;
 import org.glavo.ruyi.imager.core.image.ImageTarget;
 import org.glavo.ruyi.imager.core.image.LocalImageMatch;
 import org.glavo.ruyi.imager.core.image.LocalImageMatcher;
@@ -139,6 +140,7 @@ import org.slf4j.LoggerFactory;
 import static org.glavo.ruyi.imager.BlockDeviceSelection.supportedTargets;
 import static org.glavo.ruyi.imager.BlockDeviceSelection.targetPreparablyMounted;
 import static org.glavo.ruyi.imager.BlockDeviceSelection.targetWritable;
+import static org.glavo.ruyi.imager.gui.GuiSelectionRules.insufficientCapacity;
 import static org.glavo.ruyi.imager.gui.GuiSelectionRules.partitionTargetsReady;
 
 /// Main JavaFX window for the guided imager workflow.
@@ -224,6 +226,9 @@ public final class MainWindow {
     private final VBox imagePage = new VBox(12);
     /// Device enumeration and partition editors for the current image.
     private final StackPane deviceSurface = new StackPane();
+
+    /// Uncompressed sizes for the current device scan, keyed by DD partition.
+    private @Unmodifiable Map<String, Long> partitionSizes = Map.of();
     /// Device page, including refresh and forward navigation.
     private final VBox targetPage = new VBox(12);
     /// Destructive-operation review, or the result after writing.
@@ -2001,6 +2006,7 @@ public final class MainWindow {
             return;
         }
         state = state.withTarget(null);
+        partitionSizes = Map.of();
         deviceSurface.getChildren().setAll(loadingView(localizedLabel(requiresFastbootTarget()
                 ? "gui.progress.detectingFastbootDevices" : "gui.progress.detectingDevices")));
         if (requiresFastbootTarget()) {
@@ -2019,18 +2025,31 @@ public final class MainWindow {
             return;
         }
 
-        Task<List<BlockDevice>> task = new Task<>() {
-            /// Loads target devices outside the JavaFX application thread.
-            ///
-            /// @return target devices.
+        WizardState selection = state;
+        Task<StorageScan> task = new Task<>() {
+            /// Inspects the selected image and the available targets off the JavaFX thread.
             @Override
-            protected List<BlockDevice> call() throws Exception {
+            protected StorageScan call() throws Exception {
                 updateMessage(Messages.get("gui.progress.detectingDevices"));
-                return services.devices().listDevices();
+                var sizes = selection.image() == null
+                        ? Map.of("disk", Files.size(Objects.requireNonNull(selection.localImage())))
+                        : services.images().partitionSizes(selection.image());
+                return new StorageScan(services.devices().listDevices(), sizes);
             }
         };
 
-        startBackgroundTask(task, this::showStorageDevices, this::showDeviceError);
+        startBackgroundTask(task, scan -> {
+            partitionSizes = scan.sizes();
+            showStorageDevices(scan.devices());
+        }, this::showDeviceError);
+    }
+
+    /// Storage choices and the write sizes checked for this selection.
+    ///
+    /// @param devices enumerated block devices.
+    /// @param sizes known partition sizes in bytes.
+    @NotNullByDefault
+    private record StorageScan(@Unmodifiable List<BlockDevice> devices, @Unmodifiable Map<String, Long> sizes) {
     }
 
     /// Centers an indeterminate indicator and its current status in the page.
@@ -2072,7 +2091,7 @@ public final class MainWindow {
         } else if (requiresPartitionTargets()) {
             showPartitionStorage(supported, Objects.requireNonNull(state.image()));
         } else {
-            showDeviceList(supported, MainWindow::targetMatches, MainWindow::targetCellContent, FlashTarget::blockDevice);
+            showDeviceList(supported, MainWindow::targetMatches, this::targetCellContent, FlashTarget::blockDevice);
         }
     }
 
@@ -2100,7 +2119,11 @@ public final class MainWindow {
             choice.setAccessibleText(targetLabel(target));
             choice.setUserData(target);
             choice.setToggleGroup(group);
-            choice.disableProperty().bind(choice.visibleProperty().not());
+            if (target.blockDevice() != null && insufficientCapacity(target.blockDevice(), singleImageBytes())) {
+                choice.setDisable(true);
+            } else {
+                choice.disableProperty().bind(choice.visibleProperty().not());
+            }
             choice.setMinWidth(0);
             choice.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
             choice.getStyleClass().add("target-choice");
@@ -2117,6 +2140,9 @@ public final class MainWindow {
                 selectTarget(selected == null ? null : (FlashTarget) selected.getUserData()));
 
         VBox content = new VBox(8);
+        if (!requiresFastbootTarget()) {
+            content.getChildren().add(imageSizeHint());
+        }
         if (devices.size() > 1) {
             TextField search = selectionSearchField();
             Label noMatch = localizedLabel("gui.search.noMatch");
@@ -2165,7 +2191,8 @@ public final class MainWindow {
 
         int row = 0;
         for (String partition : image.partitionMap().keySet()) {
-            Label partitionLabel = new Label(partition);
+            long required = partitionSizes.getOrDefault(partition, 0L);
+            Label partitionLabel = new Label(partitionName(partition));
             partitionLabel.getStyleClass().add("partition-target-name");
 
             MFXComboBox<BlockDevice> selector = new MFXComboBox<>(FXCollections.observableArrayList(devices));
@@ -2180,7 +2207,7 @@ public final class MainWindow {
                 /// @return display text.
                 @Override
                 public String toString(@Nullable BlockDevice target) {
-                    return target == null ? "" : targetLabel(target);
+                    return target == null ? "" : targetLabel(target, required);
                 }
 
                 /// Converts selection text back to a block device.
@@ -2193,7 +2220,7 @@ public final class MainWindow {
                         return null;
                     }
                     for (BlockDevice device : devices) {
-                        if (targetLabel(device).equals(text)) {
+                        if (targetLabel(device, required).equals(text)) {
                             return device;
                         }
                     }
@@ -2212,11 +2239,15 @@ public final class MainWindow {
         message.setWrapText(true);
         message.getStyleClass().add("dialog-message");
 
-        Label conflict = localizedLabel("gui.dialog.duplicateStorage");
+        Label conflict = new Label();
+        conflict.setWrapText(true);
         conflict.getStyleClass().add("confirmation-warning");
         conflict.setVisible(false);
         conflict.managedProperty().bind(conflict.visibleProperty());
         VBox content = new VBox(14, message, grid, conflict);
+        if (partitionSizes.size() < image.partitionMap().size()) {
+            content.getChildren().add(1, imageSizeHint());
+        }
         content.disableProperty().bind(busy);
         content.getStyleClass().add("partition-target-content");
 
@@ -2225,7 +2256,16 @@ public final class MainWindow {
         for (var selector : selectors.values()) {
             selector.valueProperty().addListener((_, _, _) -> {
                 @Nullable FlashTarget target = ready.get() ? partitionTargetSelection(selectors) : null;
-                conflict.setVisible(ready.get() && target == null);
+                String error = ready.get() && target == null ? Messages.get("gui.dialog.duplicateStorage") : "";
+                for (var entry : selectors.entrySet()) {
+                    @Nullable BlockDevice device = entry.getValue().getValue();
+                    if (device != null && insufficientCapacity(device, partitionSizes.getOrDefault(entry.getKey(), 0L))) {
+                        error = Messages.get("gui.target.partitionEntry", entry.getKey(), Messages.get("gui.target.tooSmall"));
+                        break;
+                    }
+                }
+                conflict.setText(error);
+                conflict.setVisible(!error.isEmpty());
                 selectTarget(target);
             });
         }
@@ -2402,9 +2442,22 @@ public final class MainWindow {
             }
         };
 
-        startBackgroundTask(task, Messages.get("gui.dialog.downloadFailed"), path -> showInfo(
-                Messages.get("gui.dialog.downloadComplete"),
-                Messages.get("gui.dialog.downloadComplete.message", path.toString())));
+        startBackgroundTask(task, Messages.get("gui.dialog.downloadFailed"), path -> {
+            if (image.equals(state.image()) && !requiresFastbootTarget() && !deviceSurface.getChildren().isEmpty()) {
+                // A previous scan may have run before the partitions were unpacked.
+                state = state.withTarget(null);
+                deviceSurface.getChildren().clear();
+                if (step == WizardStep.REVIEW) {
+                    goToStep(WizardStep.TARGET);
+                } else if (step == WizardStep.TARGET) {
+                    chooseStorage();
+                } else {
+                    refreshState();
+                }
+            }
+            showInfo(Messages.get("gui.dialog.downloadComplete"),
+                    Messages.get("gui.dialog.downloadComplete.message", path.toString()));
+        });
     }
 
     /// One display update derived from a download progress event.
@@ -3264,11 +3317,12 @@ public final class MainWindow {
         }
 
         if (GuiSelectionRules.requiresPartitionTargets(image)) {
-            return partitionTargetsReady(image, target);
+            return partitionTargetsReady(image, target, partitionSizes);
         }
 
         @Nullable BlockDevice blockDevice = target.blockDevice();
-        return blockDevice != null && targetWritable(blockDevice);
+        return blockDevice != null && targetWritable(blockDevice)
+                && !insufficientCapacity(blockDevice, singleImageBytes());
     }
 
     /// Returns whether exactly one image source is selected.
@@ -3356,6 +3410,7 @@ public final class MainWindow {
         VBox destination = new VBox(6, targetHeading);
         destination.getStyleClass().add("review-destination");
         if (target.blockDevice() != null) {
+            sourceSection.getChildren().add(imageSizeHint());
             destination.getChildren().add(targetCellContent(target.blockDevice()));
         } else if (target.fastbootDevice() != null) {
             destination.getChildren().add(fastbootTargetCellContent(target.fastbootDevice()));
@@ -3364,7 +3419,11 @@ public final class MainWindow {
             mappings.setHgap(14);
             mappings.setVgap(6);
             target.blockDevices().forEach((partition, device) ->
-                    addReviewRow(mappings, mappings.getRowCount(), partition, targetLabel(device)));
+                    addReviewRow(mappings, mappings.getRowCount(), partitionName(partition),
+                            targetLabel(device, partitionSizes.getOrDefault(partition, 0L))));
+            if (partitionSizes.size() < target.blockDevices().size()) {
+                sourceSection.getChildren().add(imageSizeHint());
+            }
             destination.getChildren().add(mappings);
         }
 
@@ -3613,7 +3672,7 @@ public final class MainWindow {
     ///
     /// @param target target device.
     /// @return cell content.
-    private static Node targetCellContent(BlockDevice target) {
+    private Node targetCellContent(BlockDevice target) {
         Label title = new Label(target.displayName());
         title.setWrapText(true);
         title.getStyleClass().add("selection-title");
@@ -3622,10 +3681,10 @@ public final class MainWindow {
         details.setWrapText(true);
         details.getStyleClass().add("selection-detail");
 
-        boolean writable = targetWritable(target);
-        String safetyText = targetSafetyLabel(target);
-        String statusText = safetyText.isEmpty() ? Messages.get("gui.target.ready") : safetyText;
-        Label status = statusPill(statusText, writable ? "status-supported" : "status-blocked");
+        long required = singleImageBytes();
+        String style = insufficientCapacity(target, required) ? "status-blocked"
+                : required > 0 ? "status-supported" : "status-neutral";
+        Label status = statusPill(targetStatus(target, required), style);
         return deviceRow(title, details, status);
     }
 
@@ -3756,10 +3815,10 @@ public final class MainWindow {
     ///
     /// @param target target device.
     /// @return display text.
-    private static String targetLabel(FlashTarget target) {
+    private String targetLabel(FlashTarget target) {
         @Nullable BlockDevice blockDevice = target.blockDevice();
         if (blockDevice != null) {
-            return targetLabel(blockDevice);
+            return targetLabel(blockDevice, singleImageBytes());
         }
 
         if (!target.blockDevices().isEmpty()) {
@@ -3778,10 +3837,11 @@ public final class MainWindow {
     ///
     /// @param targets partition targets.
     /// @return display text.
-    private static String partitionTargetLabel(@Unmodifiable Map<String, BlockDevice> targets) {
+    private String partitionTargetLabel(@Unmodifiable Map<String, BlockDevice> targets) {
         ArrayList<String> entries = new ArrayList<>(targets.size());
         for (Map.Entry<String, BlockDevice> entry : targets.entrySet()) {
-            entries.add(Messages.get("gui.target.partitionEntry", entry.getKey(), targetLabel(entry.getValue())));
+            entries.add(Messages.get("gui.target.partitionEntry", entry.getKey(),
+                    targetLabel(entry.getValue(), partitionSizes.getOrDefault(entry.getKey(), 0L))));
         }
         return String.join(System.lineSeparator(), entries);
     }
@@ -3789,10 +3849,10 @@ public final class MainWindow {
     /// Formats a block target for list and summary display.
     ///
     /// @param target target device.
+    /// @param required required size in bytes, or zero if unknown.
     /// @return display text.
-    private static String targetLabel(BlockDevice target) {
-        String safety = targetSafetyLabel(target);
-        String status = safety.isEmpty() ? Messages.get("gui.target.ready") : safety;
+    private static String targetLabel(BlockDevice target, long required) {
+        String status = targetStatus(target, required);
         if (target.mounted() && !target.mountPoints().isEmpty()) {
             return Messages.get(
                     "gui.target.summaryMounted",
@@ -3809,6 +3869,41 @@ public final class MainWindow {
                 targetPathText(target),
                 targetSizeLabel(target),
                 status);
+    }
+
+    /// Returns the single DD image size, or zero if it has not been unpacked yet.
+    private long singleImageBytes() {
+        return !requiresPartitionTargets() && partitionSizes.size() == 1
+                ? partitionSizes.values().iterator().next() : 0L;
+    }
+
+    /// Shows the write size beside the partition it belongs to.
+    private String partitionName(String partition) {
+        @Nullable Long size = partitionSizes.get(partition);
+        return size == null ? partition : partition + " (" + sizeLabel(size) + ")";
+    }
+
+    /// Distinguishes a download estimate from the space needed on the device.
+    private Label imageSizeHint() {
+        long required = singleImageBytes();
+        @Nullable ImageEntry image = state.image();
+        long download = image == null ? 0L : ImageProgressAggregator.declaredBytes(image);
+        String text = required > 0 ? Messages.get("gui.target.imageSize", sizeLabel(required))
+                : download > 0 ? Messages.get("gui.target.downloadSize", sizeLabel(download))
+                : Messages.get("gui.target.pendingSize");
+        Label hint = new Label(text);
+        hint.getStyleClass().add("selection-detail");
+        hint.setWrapText(true);
+        return hint;
+    }
+
+    /// Describes whether this device can hold the selected image.
+    private static String targetStatus(BlockDevice target, long required) {
+        if (insufficientCapacity(target, required)) {
+            return Messages.get("gui.target.tooSmall");
+        }
+        String safety = targetSafetyLabel(target);
+        return safety.isEmpty() ? Messages.get(required > 0 ? "gui.target.ready" : "gui.target.pending") : safety;
     }
 
     /// Formats a fastboot target for list and summary display.

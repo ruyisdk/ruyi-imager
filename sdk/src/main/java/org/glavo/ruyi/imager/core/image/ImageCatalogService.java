@@ -11,6 +11,7 @@ import org.jetbrains.annotations.Unmodifiable;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 /// Reads image metadata and downloads image artifacts.
 @NotNullByDefault
@@ -41,6 +42,15 @@ public interface ImageCatalogService {
     /// @throws IOException when the cache cannot be inspected.
     default ImageCacheStatus cacheStatus(ImageEntry image) throws IOException {
         return ImageCacheStatus.unknown(image.distfiles().size());
+    }
+
+    /// Returns known write sizes without downloading or unpacking the image.
+    ///
+    /// @param image catalog image to inspect.
+    /// @return bytes by partition, omitting unknown sizes. Writers must recheck the source files.
+    /// @throws IOException when the local artifacts cannot be inspected.
+    default @Unmodifiable Map<String, Long> partitionSizes(ImageEntry image) throws IOException {
+        return Map.of();
     }
 
     /// Downloads an image artifact.

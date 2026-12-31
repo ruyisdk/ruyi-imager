@@ -24,6 +24,7 @@ public final class LinuxBlockDeviceServiceTest {
         String json = """
                 {
                   "blockdevices": [
+                    {"name": "fd0", "path": "/dev/fd0", "type": "disk", "size": 4096, "rm": true},
                     {
                       "name": "nvme0n1",
                       "kname": "nvme0n1",
